@@ -350,6 +350,7 @@ body.bst-shake-6 #c { animation: bstSh6 .7s linear; }
 .th-track.cat i { background: linear-gradient(90deg, #ffb15a, #ff5a2a); }
 .th-track.dog i { background: linear-gradient(90deg, #8ec5ff, #2f7fe0); }
 #dmg-layer { position: fixed; inset: 0; pointer-events: none; z-index: 36; overflow: hidden; }
+.squad-call { position: absolute; left: 50%; top: calc(64px + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 43; font-weight: 900; font-size: clamp(16px, 4vw, 26px); color: #fff; text-shadow: 0 2px 0 #5a3116, 0 0 12px rgba(0,0,0,.35); pointer-events: none; white-space: nowrap; }
 .dmg-num { position: absolute; font: 900 14px ui-sans-serif, system-ui, sans-serif; text-shadow: 0 1px 0 #000, 0 0 4px #000; pointer-events: none; white-space: nowrap; }
 .boss-bars { position: absolute; left: 8px; top: calc(168px + env(safe-area-inset-top)); z-index: 42; width: min(230px, 48vw); display: flex; flex-direction: column; gap: 4px; pointer-events: none; }
 .boss-bars[hidden] { display: none; }

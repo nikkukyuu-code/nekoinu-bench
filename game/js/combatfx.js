@@ -11,6 +11,7 @@ function packDecode(p) {
     boss: (p >> 5) & 1,
     dmg: (p >> 6) & 255,
     elem: (p >> 14) & 7,
+    crit: (p >> 17) & 1,
   };
 }
 
@@ -32,8 +33,36 @@ export function createCombatFx(scene, camera) {
   };
   const mkMat = (hex) => new THREE.MeshBasicMaterial({ color: hex, transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide });
 
+  const campL = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 26), new THREE.MeshBasicMaterial({ color: 0xff7a2a, transparent: true, opacity: 0.14, depthWrite: false, side: THREE.DoubleSide }));
+  const campR = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 26), new THREE.MeshBasicMaterial({ color: 0x3d8bff, transparent: true, opacity: 0.14, depthWrite: false, side: THREE.DoubleSide }));
+  campL.rotation.x = -Math.PI / 2; campL.position.set(-2.4, 0.32, -8); campL.renderOrder = 1;
+  campR.rotation.x = -Math.PI / 2; campR.position.set(2.4, 0.32, -8); campR.renderOrder = 1;
+  scene.add(campL, campR);
+  const ringGeo = new THREE.RingGeometry(0.28, 0.48, 24);
+  const rings = [];
+  for (let i = 0; i < 18; i++) {
+    const m = new THREE.Mesh(ringGeo, mkMat(0xfff3c4));
+    m.visible = false; m.frustumCulled = false; m.renderOrder = 5;
+    scene.add(m);
+    rings.push({ m, life: 0, max: 0.4, grow: 1, flat: 1 });
+  }
+  const pillGeo = new THREE.CylinderGeometry(0.16, 0.32, 1.8, 8, 1, true);
+  const pills = [];
+  for (let i = 0; i < 8; i++) {
+    const m = new THREE.Mesh(pillGeo, mkMat(0x7dff9a));
+    m.visible = false; m.frustumCulled = false; m.renderOrder = 5;
+    scene.add(m);
+    pills.push({ m, life: 0, max: 0.45 });
+  }
+  const markGeo = new THREE.OctahedronGeometry(0.16, 0);
+  const markMat = new THREE.MeshBasicMaterial({ color: 0xffaa44 });
+  const marks = new THREE.InstancedMesh(markGeo, markMat, 16);
+  marks.count = 0; marks.frustumCulled = false; marks.renderOrder = 8;
+  const markCol = new THREE.InstancedBufferAttribute(new Float32Array(16 * 3), 3);
+  marks.instanceColor = markCol;
+  scene.add(marks);
   const slashes = [];
-  for (let i = 0; i < 14; i++) {
+  for (let i = 0; i < 16; i++) {
     const m = new THREE.Mesh(slashGeo, mkMat(0xfff3c4));
     m.visible = false; m.frustumCulled = false; m.renderOrder = 6;
     scene.add(m);
@@ -97,7 +126,7 @@ export function createCombatFx(scene, camera) {
     layer.appendChild(el);
     nums.push({ el, life: 0, x: 0, y: 0, z: 0 });
   }
-  let ni = 0;
+  let ni = 0, shake = 0, callText = '', callLife = 0;
   let seenBuf = new Uint8Array(256);
   const proj = new THREE.Vector3();
 
@@ -111,14 +140,16 @@ export function createCombatFx(scene, camera) {
     const m = s.m;
     const dx = x2 - x, dy = y2 - y, dz = z2 - z;
     const len = Math.hypot(dx, dy, dz) || 0.4;
-    m.position.set((x + x2) * 0.5, (y + y2) * 0.5 + 0.05, (z + z2) * 0.5);
-    m.lookAt(x2, y2, z2);
-    const sc = (boss ? 2.6 : 1) * Math.min(2.2, 0.55 + len * 0.45);
-    m.scale.set(sc, boss ? 2.2 : 1, 1);
-    m.material.color.setHex(team ? 0x8ec4ff : 0xffe08a);
+    m.position.set((x + x2) * 0.5, (y + y2) * 0.5 + 0.25, (z + z2) * 0.5);
+    m.quaternion.copy(camera.quaternion);
+    m.rotateZ(Math.atan2(x2 - x, 0.4) + (boss ? 0.4 : -0.6));
+    const sc = (boss ? 5.5 : 3.4);
+    m.scale.set(sc, sc * 0.42, 1);
+    m.material.color.setHex(team ? 0x9fd4ff : 0xfff0a0);
     m.material.opacity = 0.95;
     m.visible = true;
-    s.life = boss ? 0.34 : 0.2;
+    s.life = boss ? 0.48 : 0.32;
+    if (boss) shake = Math.max(shake, 0.28);
     s.max = s.life;
   }
   function shot(x, y, z, x2, y2, z2, kind, boss) {
@@ -130,10 +161,10 @@ export function createCombatFx(scene, camera) {
     m.material.opacity = 1;
     m.position.set(x, y, z);
     m.lookAt(x2, y2, z2);
-    const sc = boss ? 2.4 : 1;
+    const sc = boss ? 3.2 : 1.7;
     m.scale.setScalar(sc);
     m.visible = true;
-    s.life = boss ? 0.48 : 0.32;
+    s.life = boss ? 0.62 : 0.4;
     s.dur = s.life;
     s.ax = x; s.ay = y; s.az = z; s.bx = x2; s.by = y2; s.bz = z2;
     s.kind = kind; s.boss = boss;
@@ -144,18 +175,40 @@ export function createCombatFx(scene, camera) {
     m.position.set(x, y, z);
     m.material.color.setHex(cols[kind] || 0xffffff);
     m.material.opacity = 1;
-    m.scale.setScalar(boss ? 2.2 : 1);
+    m.scale.setScalar(boss ? 3.4 : 1.8);
     m.visible = true;
-    s.life = boss ? 0.4 : 0.26;
+    s.life = boss ? 0.5 : 0.32;
     s.max = s.life;
     s.vy = 0.8;
   }
+  function ringAt(x, y, z, color, life, grow, flat) {
+    const s = freeSlot(rings);
+    const m = s.m;
+    m.position.set(x, y, z);
+    if (flat) { m.rotation.set(-Math.PI / 2, 0, 0); } else m.quaternion.copy(camera.quaternion);
+    m.material.color.setHex(color);
+    m.material.opacity = 0.9;
+    m.scale.setScalar(1);
+    m.visible = true;
+    s.life = life; s.max = life; s.grow = grow; s.flat = flat;
+  }
+  function pillar(x, y, z, color) {
+    const s = freeSlot(pills);
+    const m = s.m;
+    m.position.set(x, y + 0.7, z);
+    m.material.color.setHex(color);
+    m.material.opacity = 0.75;
+    m.scale.set(1, 1, 1);
+    m.visible = true;
+    s.life = 0.5; s.max = 0.5;
+  }
+  const STRAT = ['突撃！', '防衛！', '包囲陣！'];
   function number(x, y, z, text, color, big) {
     if (z < -16) return;
     const s = nums[ni]; ni = (ni + 1) % nums.length;
     s.el.textContent = text;
     s.el.style.color = color;
-    s.el.style.fontSize = big ? '22px' : '14px';
+    s.el.style.fontSize = big ? '32px' : '18px';
     s.life = 0.7;
     s.x = x; s.y = y + 0.35; s.z = z;
   }
@@ -166,11 +219,35 @@ export function createCombatFx(scene, camera) {
       for (const s of shots) { s.life = 0; s.m.visible = false; }
       for (const s of sparks) { s.life = 0; s.m.visible = false; }
       for (const s of nums) { s.life = 0; s.el.style.opacity = '0'; }
-      bars.count = 0;
+      for (const s of rings) { s.life = 0; s.m.visible = false; }
+      for (const s of pills) { s.life = 0; s.m.visible = false; }
+      bars.count = 0; marks.count = 0; shake = 0; callLife = 0;
+    },
+    shakeVec() {
+      return { x: (Math.random() - 0.5) * shake, y: (Math.random() - 0.5) * shake * 0.6, z: 0 };
+    },
+    call() { return callLife > 0 ? callText : ''; },
+    syncMarks(arr) {
+      if (!arr || !arr.length) { marks.count = 0; return; }
+      const n = Math.min(16, arr.length / 7 | 0);
+      const c = new THREE.Color();
+      for (let i = 0; i < n; i++) {
+        const o = i * 7;
+        dummy.position.set(arr[o], arr[o + 1] + 0.35, arr[o + 2]);
+        dummy.scale.setScalar(arr[o + 6] ? 1.4 : 0.9);
+        dummy.rotation.set(0, 0, 0);
+        dummy.updateMatrix();
+        marks.setMatrixAt(i, dummy.matrix);
+        c.setHex(arr[o + 3] ? 0x4aa3ff : 0xff8a3d);
+        marks.setColorAt(i, c);
+      }
+      marks.count = n;
+      marks.instanceMatrix.needsUpdate = true;
+      if (marks.instanceColor) marks.instanceColor.needsUpdate = true;
     },
     push(arr) {
       if (!arr || !arr.length) return;
-      const n = Math.min(arr.length / 8 | 0, 32);
+      const n = Math.min(arr.length / 8 | 0, 40);
       for (let i = 0; i < n; i++) {
         const o = i * 8;
         const type = arr[o] | 0;
@@ -178,12 +255,28 @@ export function createCombatFx(scene, camera) {
         const x2 = arr[o + 4], y2 = arr[o + 5], z2 = arr[o + 6];
         const info = packDecode(arr[o + 7]);
         if (type === 1) slash(x, y, z, x2, y2, z2, info.boss, info.team);
-        else if (type === 2 || type === 4 || type === 5) shot(x, y, z, x2, y2, z2, info.elem || (type === 4 ? 8 : type === 5 ? 9 : 3), info.boss);
+        else if (type === 2) shot(x, y, z, x2, y2, z2, info.elem || 3, info.boss);
+        else if (type === 7) slash(x, y + 0.1, z, x2, y2 + 0.1, z2, info.boss, 1);
+        else if (type === 4) pillar(x2 || x, y, z, 0x7dff9a);
+        else if (type === 5) ringAt(x, y, z, 0xffd15a, 0.45, 2.2, 1);
+        else if (type === 6) { ringAt(x, Math.max(0.4, y), z, info.boss ? 0xffe14a : 0xfff6d0, info.boss ? 0.55 : 0.35, info.boss ? 4 : 2.4, 1); if (info.boss || info.crit) shake = Math.max(shake, info.boss ? 0.45 : 0.16); }
+        else if (type === 8) ringAt(x, y, z, info.team ? 0x7eb6ff : 0xffb15a, 0.4, 1.4, 1);
+        else if (type === 9) { spark(x, y + 0.4, z, 9, 0); spark(x + 0.2, y + 0.7, z, 9, 0); ringAt(x, y, z, 0xfff2c0, 0.4, 2.2, 1); }
+        else if (type === 10) ringAt(x, y, z, info.team ? 0x4aa3ff : 0xff6a2a, 0.7, 2.8, 1);
+        else if (type === 11) spark(x, y, z, 4, 0);
+        else if (type === 16) {
+          const code = arr[o + 7] | 0;
+          if (code >= 400) callText = (code % 10 ? '犬王、出陣！' : '猫王、出陣！');
+          else if (code >= 200) { const tm = ((code - 200) / 10) | 0; const st = (code - 200) % 10; callText = (tm ? '犬軍：' : '猫軍：') + (STRAT[st] || ''); }
+          else callText = (code >= 100 ? '犬' : '猫') + ((code % 100) || 1) + '戦隊';
+          callLife = 1.6;
+        }
         else if (type === 3) {
-          spark(x2 || x, y2 || y, z2 || z, info.elem || 3, info.boss);
+          spark(x2 || x, y2 || y, z2 || z, info.elem || 3, info.boss || info.crit);
           if (info.dmg > 0) {
             const heal = info.elem === 8;
-            number(x2 || x, y2 || y, z2 || z, heal ? ('+' + info.dmg) : String(info.dmg), heal ? '#b8ff9a' : (info.boss ? '#ffe14a' : '#fff'), info.boss);
+            const big = !!(info.boss || info.crit);
+            number(x2 || x, y2 || y, z2 || z, heal ? ('+' + info.dmg) : (info.crit ? ('会心 ' + info.dmg) : String(info.dmg)), heal ? '#b8ff9a' : (big ? '#ffe14a' : '#fff'), big);
           }
         }
       }
@@ -206,8 +299,26 @@ export function createCombatFx(scene, camera) {
           s.m.quaternion.copy(camera.quaternion);
           s.m.scale.setScalar((s.boss ? 2.2 : 1) * (0.6 + u * 1.8));
         }
+        if (s.kind === 3 && s.life > 0 && Math.random() < 0.7) spark(s.m.position.x, s.m.position.y, s.m.position.z, 3, 0);
         if (s.life <= 0) s.m.visible = false;
       }
+      for (const s of rings) {
+        if (s.life <= 0) continue;
+        s.life -= dt;
+        const u = 1 - Math.max(0, s.life / s.max);
+        s.m.scale.setScalar(0.5 + u * s.grow * 2.4);
+        s.m.material.opacity = Math.max(0, s.life / s.max) * 0.9;
+        if (s.life <= 0) s.m.visible = false;
+      }
+      for (const s of pills) {
+        if (s.life <= 0) continue;
+        s.life -= dt;
+        s.m.scale.y = 0.5 + (1 - s.life / s.max) * 1.8;
+        s.m.material.opacity = Math.max(0, s.life / s.max) * 0.8;
+        if (s.life <= 0) s.m.visible = false;
+      }
+      shake *= Math.exp(-dt * 5);
+      if (callLife > 0) callLife -= dt;
       for (const s of sparks) {
         if (s.life <= 0) continue;
         s.life -= dt;

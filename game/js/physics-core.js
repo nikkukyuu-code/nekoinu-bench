@@ -110,7 +110,7 @@ export function createSim(opt) {
   const cellStart = new Int32Array(ncell + 1), cellCnt = new Int32Array(ncell);
   let cap = 32768, n = 0; // 計測中は消さない。PC最速約300匹/秒×60秒でも足りる初期容量。足りなければ倍々で伸ばす。
   let px, py, pz, yaw, pit, rol, spd, omg, wph, tmr, stv, bsp, dep, age, sed, fwx, fwz, typ, air, sch, order, cellOf, pose, id, wand, wgo, callPh, callT, callKind;
-  let team, hp, hpMax, ko, job, fmot, boss, atkLeft, knockT, kx, ky, kz, flashT, buffT;
+  let team, hp, hpMax, ko, job, fmot, boss, atkLeft, knockT, kx, ky, kz, flashT, buffT, freezeT, sqOf, slotOf, focus, windT, windJ;
   const alloc = (c, old) => {
     const f = (a) => { const b = new Float32Array(c); if (a) b.set(a.subarray(0, n)); return b; };
     px = f(old && px); py = f(old && py); pz = f(old && pz); yaw = f(old && yaw); pit = f(old && pit); rol = f(old && rol);
@@ -137,6 +137,12 @@ export function createSim(opt) {
     const kz2 = new Float32Array(c); if (old && kz) kz2.set(kz.subarray(0, n)); kz = kz2;
     const fl2 = new Float32Array(c); if (old && flashT) fl2.set(flashT.subarray(0, n)); flashT = fl2;
     const bf2 = new Float32Array(c); if (old && buffT) bf2.set(buffT.subarray(0, n)); buffT = bf2;
+    const fz2 = new Float32Array(c); if (old && freezeT) fz2.set(freezeT.subarray(0, n)); freezeT = fz2;
+    const wt2 = new Float32Array(c); if (old && windT) wt2.set(windT.subarray(0, n)); windT = wt2;
+    const so = new Int16Array(c); so.fill(-1); if (old && sqOf) so.set(sqOf.subarray(0, n)); sqOf = so;
+    const sl2 = new Uint8Array(c); if (old && slotOf) sl2.set(slotOf.subarray(0, n)); slotOf = sl2;
+    const fo = new Int32Array(c); fo.fill(-1); if (old && focus) fo.set(focus.subarray(0, n)); focus = fo;
+    const wj = new Int32Array(c); wj.fill(-1); if (old && windJ) wj.set(windJ.subarray(0, n)); windJ = wj;
     const s2 = new Int32Array(c); if (old) s2.set(sch.subarray(0, n)); sch = s2;
     const i2 = new Int32Array(c); if (old) i2.set(id.subarray(0, n)); id = i2;
     order = new Int32Array(c); cellOf = new Int32Array(c);
@@ -204,6 +210,16 @@ export function createSim(opt) {
   const pjob = new Uint8Array(PMAX), pteam = new Uint8Array(PMAX), pboss = new Uint8Array(PMAX), pkind = new Uint8Array(PMAX), pelem = new Uint8Array(PMAX);
   const ptgt = new Int32Array(PMAX), patk = new Int32Array(PMAX);
   let fx = [];
+  const SQ = 40, SLOTN = 5;
+  const sqUsed = new Uint8Array(SQ), sqTeam = new Uint8Array(SQ), sqState = new Uint8Array(SQ);
+  const sqAlive = new Uint8Array(SQ), sqCount = new Uint8Array(SQ), sqDet = new Uint8Array(SQ);
+  const sqNum = new Uint16Array(SQ), sqLeader = new Int32Array(SQ);
+  const sqAx = new Float32Array(SQ), sqAz = new Float32Array(SQ), sqTgt = new Int16Array(SQ);
+  const sqMem = new Int32Array(SQ * SLOTN);
+  sqMem.fill(-1); sqLeader.fill(-1); sqTgt.fill(-1);
+  const sqSerial = [0, 0];
+  const strat = [0, 0], stratAnn = [-1, -1];
+  const STRAT_NAME = ['突撃', '防衛', '包囲陣'];
   // 前フレームのチーム重心（猫0・犬1）。前線は敵の重心へ、魔法と弓は自陣側に残る。
   const cenX = new Float32Array([-1.2, 1.2]);
   const cenY = new Float32Array([(yMin + yMax) * 0.5, (yMin + yMax) * 0.5]);
@@ -214,6 +230,8 @@ export function createSim(opt) {
     s.cats = 0; s.dogs = 0; s.koCat = 0; s.koDog = 0; s.bossOn = 0; s.bossCatI = -1; s.bossDogI = -1;
     s.hpCat = 0; s.hpCatMax = 0; s.hpDog = 0; s.hpDogMax = 0;
     fx = []; palive.fill(0);
+    sqUsed.fill(0); sqMem.fill(-1); sqLeader.fill(-1); sqTgt.fill(-1);
+    sqSerial[0] = sqSerial[1] = 0; strat[0] = strat[1] = 0; stratAnn[0] = stratAnn[1] = -1;
     cenX[0] = -1.2; cenX[1] = 1.2; cenY[0] = cenY[1] = (yMin + yMax) * 0.5; cenZ[0] = cenZ[1] = -8; cenN[0] = cenN[1] = 1;
   };
   s.setLiveCap = (_c) => { /* 計測中はねこを消さない（再利用もしない） */ };
@@ -342,6 +360,7 @@ export function createSim(opt) {
           spd[k] = Math.min(2.4, Math.max(bsp[k], 1.15));
           pit[k] = Math.max(-0.7, pt * 0.35);
           s.splashes.push(x, z);
+          if (!boss[k]) enlist(k);
         }
         px[k] = x; py[k] = y; pz[k] = z;
         continue;
@@ -350,15 +369,11 @@ export function createSim(opt) {
       if (ko[k]) {
         if (atkLeft[k] > 0) atkLeft[k] = Math.max(0, atkLeft[k] - dt);
         age[k] += dt;
-        const sink = (h32(id[k] * 3) & 1) ? -0.28 : 0.06;
-        x += Math.sin(yw) * 0.12 * dt;
-        z += Math.cos(yw) * 0.12 * dt;
+        const sink = (h32(id[k] * 3) & 1) ? -0.04 : 0.015;
         y += sink * dt;
-        yw += dt * 0.35;
-        yaw[k] = yw;
-        rol[k] = Math.sin(t * 0.6 + sed[k] * 4) * 0.4;
+        rol[k] = Math.sin(t * 0.4 + sed[k] * 4) * 0.25;
         pit[k] = 1.05;
-        spd[k] = 0.12;
+        spd[k] = 0;
         const slk = 2.4;
         if (x > xMax + slk) x = xMax + slk; else if (x < -xMax - slk) x = -xMax - slk;
         if (y > yMax) y = yMax; else if (y < yMin - 0.05) y = yMin - 0.05;
@@ -369,6 +384,11 @@ export function createSim(opt) {
         continue;
       }
       if (atkLeft[k] > 0) atkLeft[k] = Math.max(0, atkLeft[k] - dt);
+      if (freezeT[k] > 0) { freezeT[k] = Math.max(0, freezeT[k] - dt); spd[k] *= 0.25; sp = spd[k]; }
+      if (boss[k] && windT[k] > 0) {
+        windT[k] -= dt;
+        if (windT[k] <= 0 && windJ[k] >= 0) { execBoss(k, windJ[k]); windJ[k] = -1; }
+      }
       // 遠くの子は数ステップに1回だけ本計算（向き変え・仲間よけ）。間のステップは今の速さで進めるだけ。消さない。ボスは毎ステップ。
       if (!boss[k] && z < zNear - 14 && !callPh[k] && ((s.steps + k) % 3) !== 0) {
         const cpt = Math.cos(pt);
@@ -491,8 +511,35 @@ export function createSim(opt) {
       }
       const yT = yMin + depthT * (yMax - yMin);
       let ddy = (yT - y) * T.kd; dy += ddy > 1.6 ? 1.6 : ddy < -1.6 ? -1.6 : ddy;
-      // 敵チームの重心へ寄る（近くの1体を総当たりしない）。呼ばれている間は見せポーズを優先。
-      if (!callPh[k]) {
+      // 戦隊がいれば陣形と標的へ。いないときだけ敵の重心へ寄る。
+      if (!callPh[k] && sqOf[k] >= 0 && sqUsed[sqOf[k]]) {
+        const sid = sqOf[k], slot = slotOf[k] < 5 ? slotOf[k] : 0;
+        const own = team[k] ? 1 : -1;
+        const fxO = [0.75, 0.4, 0.05, -0.95, -1.25][slot];
+        const fzO = [0, 0.5, -0.75, 0.15, -0.4][slot];
+        let gx = sqAx[sid] + fxO * (-own);
+        let gz = sqAz[sid] + fzO;
+        const stt = sqState[sid];
+        const foc = focus[k];
+        const ranged = !!(JOB_STYLE[job[k]] || JOB_STYLE[1]).ranged;
+        if (stt === 2 && sqDet[sid] && foc >= 0 && foc < n && !ko[foc] && !air[foc]) {
+          const dxe = px[foc] - x, dze = pz[foc] - z;
+          const dist = Math.hypot(dxe, dze) || 1;
+          const want = ranged ? 2.35 : 0.92;
+          gx = px[foc] - (dxe / dist) * want;
+          gz = pz[foc] - (dze / dist) * want;
+          const strafe = Math.sin(t * 2.4 + id[k] * 0.2) * (ranged ? 0.35 : 0.55);
+          gx += (-dze / dist) * strafe;
+          gz += (dxe / dist) * strafe;
+          if (ranged && dist < 1.45) gx += own * 1.4;
+          sDes = Math.max(sDes, ranged ? 1.15 : 1.85);
+        } else sDes = Math.max(sDes, stt === 3 ? 1.7 : 1.3);
+        if (stt === 3) gx = own * 2.55;
+        else if (stt !== 2) gx = own > 0 ? Math.max(gx, 0.2) : Math.min(gx, -0.2);
+        else gx = own > 0 ? Math.max(gx, -0.85) : Math.min(gx, 0.85);
+        dx += (gx - x) * (stt === 3 ? 1.7 : 1.25);
+        dz += (gz - z) * 1.05;
+      } else if (!callPh[k]) {
         const eTeam = team[k] ^ 1;
         const stl = JOB_STYLE[job[k]] || JOB_STYLE[1];
         const ranged = !boss[k] && stl.ranged;
@@ -671,17 +718,120 @@ export function createSim(opt) {
     }
     fightPass();
     stepShots(dt);
+    squadThink();
     updateCentroids();
     s.swimN = n;
   };
-  const FX_CAP = 28;
+  const FX_CAP = 40;
   function emitFx(type, x, y, z, x2, y2, z2, pack) {
     if (fx.length >= FX_CAP * 8) return;
-    if (z < -22 && type !== 1) return;
+    if (z < -22 && type !== 1 && type !== 9 && type !== 10 && type !== 16) return;
     fx.push(type, x, y, z, x2, y2, z2, pack);
   }
-  function packFx(job, team, boss, dmg, elem) {
-    return (job & 15) + ((team & 1) << 4) + (boss ? 32 : 0) + ((Math.max(0, Math.min(255, dmg | 0))) << 6) + ((elem & 7) << 14);
+  function packFx(job, team, boss, dmg, elem, crit) {
+    return (job & 15) + ((team & 1) << 4) + (boss ? 32 : 0) + ((Math.max(0, Math.min(255, dmg | 0))) << 6) + ((elem & 7) << 14) + (crit ? 131072 : 0);
+  }
+  function jobForSlot(slot, num) {
+    if (slot === 0) return num % 2 ? 4 : 1;
+    if (slot === 1) return num % 2 ? 1 : 8;
+    if (slot === 2) return num % 2 ? 7 : 3;
+    if (slot === 3) return num % 2 ? 0 : 5;
+    return num % 3 === 2 ? 6 : (num % 2 ? 2 : 9);
+  }
+  function enlist(k) {
+    if (k < 0 || boss[k] || sqOf[k] >= 0) return;
+    const tm = team[k] & 1;
+    let sid = -1;
+    for (let i = 0; i < SQ; i++) if (sqUsed[i] && sqTeam[i] === tm && sqState[i] === 0 && sqCount[i] < SLOTN) { sid = i; break; }
+    if (sid < 0) {
+      for (let i = 0; i < SQ; i++) if (!sqUsed[i]) { sid = i; break; }
+      if (sid < 0) return;
+      sqUsed[sid] = 1; sqTeam[sid] = tm; sqState[sid] = 0; sqCount[sid] = 0; sqAlive[sid] = 0;
+      sqNum[sid] = ++sqSerial[tm];
+      sqAx[sid] = tm ? 2.35 : -2.35;
+      sqAz[sid] = -5.5 - (sqNum[sid] % 4) * 1.6;
+      sqLeader[sid] = k; sqTgt[sid] = -1;
+      for (let s0 = 0; s0 < SLOTN; s0++) sqMem[sid * SLOTN + s0] = -1;
+    }
+    const slot = sqCount[sid]++;
+    if (slot >= SLOTN) { sqCount[sid] = SLOTN; return; }
+    sqMem[sid * SLOTN + slot] = k;
+    sqOf[k] = sid; slotOf[k] = slot; focus[k] = -1;
+    const jid = jobForSlot(slot, sqNum[sid]);
+    job[k] = jid;
+    hpMax[k] = JOBS[jid].hp; hp[k] = hpMax[k];
+    fmot[k] = jid === 0 ? 6 : jid === 5 ? 15 : jid === 2 ? 13 : jid === 9 ? 19 : jid === 6 ? 16 : 5;
+    if (slot === 0) sqLeader[sid] = k;
+    sqAlive[sid]++;
+    if (slot === 0) emitFx(16, sqAx[sid], 1.4, sqAz[sid], 0, 0, 0, tm * 100 + (sqNum[sid] % 50));
+  }
+  function squadThink() {
+    if ((s.steps % 8) !== 0) return;
+    const phase = (s.steps / 400) | 0;
+    for (let tm = 0; tm < 2; tm++) {
+      const ns = phase % 3;
+      if (stratAnn[tm] !== ns) {
+        strat[tm] = ns; stratAnn[tm] = ns;
+        emitFx(16, tm ? 2.2 : -2.2, 2.4, -7, 0, 0, 0, 200 + tm * 10 + ns);
+      }
+    }
+    for (let i = 0; i < SQ; i++) {
+      if (!sqUsed[i]) continue;
+      let alive = 0, hpS = 0, hpM = 0, leader = -1;
+      for (let s0 = 0; s0 < SLOTN; s0++) {
+        const m = sqMem[i * SLOTN + s0];
+        if (m < 0 || m >= n || ko[m] || air[m]) { if (m >= 0 && m < n && ko[m]) sqMem[i * SLOTN + s0] = -1; continue; }
+        alive++; hpS += hp[m]; hpM += hpMax[m];
+        if (leader < 0 || s0 === 0) leader = m;
+      }
+      sqAlive[i] = alive; sqLeader[i] = leader;
+      if (!alive) { sqUsed[i] = 0; continue; }
+      const own = sqTeam[i] ? 1 : -1;
+      const ratio = hpM > 0 ? hpS / hpM : 1;
+      let near = 1e9, weak = 99, weakI = -1, nearI = -1;
+      for (let j = 0; j < SQ; j++) {
+        if (!sqUsed[j] || sqTeam[j] === sqTeam[i] || sqAlive[j] <= 0) continue;
+        const d = Math.hypot(sqAx[i] - sqAx[j], sqAz[i] - sqAz[j]);
+        if (d < near) { near = d; nearI = j; }
+        if (sqAlive[j] < weak) { weak = sqAlive[j]; weakI = j; }
+      }
+      sqTgt[i] = (weakI >= 0 && near < 7) ? weakI : nearI;
+      if (ratio < 0.36 || alive === 1) sqState[i] = 3;
+      else if (near < 2.6) sqState[i] = 2;
+      else sqState[i] = 1;
+      const stg = strat[sqTeam[i]];
+      let goal = sqState[i] === 3 ? own * 2.6 : stg === 1 ? own * 1.65 : own * 0.28;
+      let gz = -6.2 + ((sqNum[i] % 4) - 1.5) * 1.7;
+      if (stg === 2 && sqState[i] !== 3) gz += (sqNum[i] % 2 ? 2.4 : -2.4);
+      if (sqState[i] === 2 && sqTgt[i] >= 0) {
+        goal = sqAx[i] * 0.4 + sqAx[sqTgt[i]] * 0.6;
+        goal = own > 0 ? Math.max(goal, -0.75) : Math.min(goal, 0.75);
+        gz = sqAz[i] * 0.45 + sqAz[sqTgt[i]] * 0.55;
+      }
+      sqAx[i] += (goal - sqAx[i]) * 0.22;
+      sqAz[i] += (gz - sqAz[i]) * 0.12;
+      if (alive === 1 && leader >= 0) {
+        for (let j = 0; j < SQ; j++) {
+          if (j === i || !sqUsed[j] || sqTeam[j] !== sqTeam[i] || sqAlive[j] < 2 || sqAlive[j] >= SLOTN) continue;
+          if (Math.hypot(sqAx[i] - sqAx[j], sqAz[i] - sqAz[j]) > 2.4) continue;
+          let slot = -1;
+          for (let s0 = 0; s0 < SLOTN; s0++) if (sqMem[j * SLOTN + s0] < 0) { slot = s0; break; }
+          if (slot < 0) continue;
+          if (slotOf[leader] < SLOTN) sqMem[i * SLOTN + slotOf[leader]] = -1;
+          sqMem[j * SLOTN + slot] = leader;
+          sqOf[leader] = j; slotOf[leader] = slot;
+          sqAlive[j]++; sqAlive[i] = 0; sqUsed[i] = 0;
+          break;
+        }
+      }
+    }
+    for (let tm = 0; tm < 2; tm++) {
+      const ids = [];
+      for (let i = 0; i < SQ; i++) if (sqUsed[i] && sqTeam[i] === tm && sqAlive[i] > 0) ids.push(i);
+      ids.sort((a, b) => Math.abs(sqAx[a]) - Math.abs(sqAx[b]));
+      for (let i = 0; i < SQ; i++) if (sqTeam[i] === tm) sqDet[i] = 0;
+      for (let i = 0; i < ids.length && i < 8; i++) sqDet[ids[i]] = 1;
+    }
   }
   function hurt(j, dmg, attacker) {
     if (j < 0 || ko[j] || air[j] || dmg <= 0) return 0;
@@ -708,9 +858,30 @@ export function createSim(opt) {
       if (!ko[j]) {
         ko[j] = 1;
         if (team[j] === 0) s.koCat++; else s.koDog++;
+        const sid = sqOf[j];
+        if (sid >= 0 && slotOf[j] < SLOTN && sqMem[sid * SLOTN + slotOf[j]] === j) {
+          sqMem[sid * SLOTN + slotOf[j]] = -1;
+          if (sqAlive[sid] > 0) sqAlive[sid]--;
+          if (sqLeader[sid] === j) sqLeader[sid] = -1;
+        }
+        emitFx(9, px[j], py[j], pz[j], px[j], py[j] + 0.9, pz[j], packFx(job[j], team[j], boss[j], dealt, 0));
       }
     }
     return dealt | 0;
+  }
+  function execBoss(k, j) {
+    if (j < 0 || j >= n || ko[j]) return;
+    const elem = team[k] ? 5 : 0;
+    emitFx(1, px[k], py[k] + 0.6, pz[k], px[j], py[j], pz[j], packFx(job[k], team[k], 1, 80, elem));
+    emitFx(6, px[j], py[j], pz[j], px[j], py[j], pz[j], packFx(job[k], team[k], 1, 0, elem));
+    if (team[k]) {
+      launch(k, j, 3, JOBS[job[k]].atk * 3.2, 1.6, 3);
+      launch(k, j, 5, JOBS[job[k]].atk * 2.2, 0.4, 5);
+    } else resolveHit(k, j, JOBS[job[k]].atk * 3.4, 2.1, 0);
+    for (let i = 0; i < n; i += n > 400 ? 3 : 1) {
+      if (ko[i] || air[i] || team[i] !== team[k]) continue;
+      if ((px[i] - px[k]) ** 2 + (pz[i] - pz[k]) ** 2 < 16) buffT[i] = Math.max(buffT[i], 2.5);
+    }
   }
   function launch(k, j, kind, dmg, aoe, elem) {
     let slot = -1;
@@ -729,9 +900,30 @@ export function createSim(opt) {
     atkLeft[k] = boss[k] ? 0.5 : 0.32;
   }
   function resolveHit(atk, j, dmg, aoe, elem) {
-    if (j < 0) return;
-    const dealt = hurt(j, dmg * (buffT[atk] > 0 ? 1.35 : 1), atk);
-    if (dealt > 0 && (pz[j] > -18 || boss[atk] || boss[j])) emitFx(3, px[atk], py[atk], pz[atk], px[j], py[j], pz[j], packFx(job[atk], team[j], boss[atk] || boss[j], dealt, elem));
+    if (j < 0 || atk < 0) return;
+    let crit = 0;
+    let hit = dmg * (buffT[atk] > 0 ? 1.35 : 1);
+    if (rr() < (boss[atk] ? 0.22 : 0.12)) { hit *= 1.8; crit = 1; }
+    const dealt = hurt(j, hit, atk);
+    if (elem === 4 && !ko[j]) freezeT[j] = Math.max(freezeT[j], boss[atk] ? 1.1 : 0.65);
+    if (dealt > 0 && (pz[j] > -18 || boss[atk] || boss[j])) {
+      emitFx(3, px[atk], py[atk], pz[atk], px[j], py[j], pz[j], packFx(job[atk], team[j], boss[atk] || boss[j], dealt, elem, crit));
+      if (boss[atk] || crit) emitFx(6, px[j], py[j], pz[j], px[j], py[j], pz[j], packFx(job[atk], team[j], boss[atk], dealt, elem, crit));
+    }
+    if (elem === 5 && dealt > 0) {
+      let hops = 0;
+      const c0 = cellOf[j];
+      for (let c = Math.max(0, c0 - 1); c <= Math.min(ncell - 1, c0 + 1) && hops < 2; c++) {
+        for (let q = cellStart[c], e = cellStart[c + 1]; q < e && hops < 2; q++) {
+          const u = order[q];
+          if (u === j || u === atk || ko[u] || air[u] || team[u] === team[atk]) continue;
+          const dx = px[u] - px[j], dz = pz[u] - pz[j];
+          if (dx * dx + dz * dz > 2.8) continue;
+          const d2 = hurt(u, hit * 0.45, atk);
+          if (d2 > 0) { hops++; emitFx(7, px[j], py[j], pz[j], px[u], py[u], pz[u], packFx(job[atk], team[u], boss[atk], d2, 5)); }
+        }
+      }
+    }
     if (aoe > 0.2) {
       let extra = 0;
       const rad = boss[atk] ? aoe * 1.8 : aoe;
@@ -806,7 +998,8 @@ export function createSim(opt) {
                 if (hp[j] < hpMax[j] * 0.995 && d2 < allyMiss) { allyMiss = d2; ally = j; }
                 continue;
               }
-              if (d2 < bestD) { bestD = d2; best = j; }
+              if (job[k] === 5) { if (d2 < r2 && (best < 0 || hp[j] < hp[best])) { best = j; bestD = d2; } }
+              else if (d2 < bestD) { bestD = d2; best = j; }
             }
           }
         }
@@ -832,11 +1025,19 @@ export function createSim(opt) {
         if (show) emitFx(5, px[k], py[k] + 0.15, pz[k], px[target], py[target] + 0.4, pz[target], packFx(jid, tm, boss[k], 0, 9));
       }
       if (best < 0) continue;
+      if (sqOf[k] >= 0 && sqDet[sqOf[k]]) focus[k] = best;
       let elem = style.kind;
       if (jid === 0) elem = 3 + mageElement(id[k]);
+      if (boss[k] && windT[k] <= 0) {
+        windT[k] = 0.7; windJ[k] = best;
+        emitFx(10, px[best], py[best], pz[best], px[best], py[best], pz[best], packFx(jid, tm, 1, 0, elem));
+        emitFx(16, px[k], py[k] + 1, pz[k], 0, 0, 0, 400 + tm);
+        continue;
+      }
       const dmg = J.atk * mot.dmg * (boss[k] ? 2.6 : 1) * (buffT[k] > 0 ? 1.25 : 1) * (0.9 + rr() * 0.25);
       if (style.ranged || (boss[k] && team[k] === 1)) {
         const kind = boss[k] && team[k] === 1 ? 5 : elem;
+        if (show) emitFx(8, x, y - 0.35, z, x, y - 0.35, z, packFx(jid, tm, boss[k], 0, kind));
         launch(k, best, kind, dmg, boss[k] ? 1.4 : style.aoe, kind);
         if (boss[k] && show) emitFx(1, x, y + 0.4, z, px[best], py[best], pz[best], packFx(jid, tm, 1, dmg, kind));
       } else {
@@ -896,6 +1097,7 @@ export function createSim(opt) {
       if (atkLeft[k] > 0) f |= 8;
       if (flashT[k] > 0.02) f |= 16;
       if (buffT[k] > 0.02) f |= 32;
+      if (freezeT[k] > 0.02) f |= 64;
       dst[o] = f;
       dst[o + 1] = job[k];
       dst[o + 2] = fmot[k];
@@ -922,6 +1124,19 @@ export function createSim(opt) {
     };
   };
   s.takeFx = () => { const o = fx; fx = []; return o.length ? o : null; };
+  s.marks = () => {
+    const out = [];
+    for (let i = 0; i < SQ; i++) {
+      if (!sqUsed[i] || sqAlive[i] <= 0) continue;
+      const L = sqLeader[i];
+      const x = L >= 0 && L < n ? px[L] : sqAx[i];
+      const y = L >= 0 && L < n ? py[L] + 0.85 : 1.2;
+      const z = L >= 0 && L < n ? pz[L] : sqAz[i];
+      out.push(x, y, z, sqTeam[i], sqNum[i] % 50, sqState[i], sqDet[i]);
+      if (out.length >= 16 * 7) break;
+    }
+    return out.length ? out : null;
+  };
   /** 描画用に姿勢を詰める（1匹10個）。毎ステップではなく、送るときだけ呼ぶ。 */
   s.sync = () => {
     for (let k = 0; k < n; k++) {
