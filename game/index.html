@@ -5,7 +5,7 @@
 <!--nk-autoupdate--><script>
 /* 自動更新: 新しい版が公開されたら、安全なとき（タイトル画面など・試合中でない）だけ自動で読み込み直す。記録(localStorage)には触れない。 */
 (function () {
-  var PAGE_LABEL = '2026-12-09 01:48:39';
+  var PAGE_LABEL = '2026-12-09 02:21:41';
   var URL = '/nekoinu-bench/version.json', KEY = 'nkReloadFor:nekoinu-bench', EVERY = 60;
   function safe() { try { return !!(document.querySelector('#screen-title.active, #screen-ranking.active') && !(document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName))); } catch (e) { return false; } }
   var busy = false;
@@ -33,7 +33,7 @@
   <title>猫VS犬ベンチ β｜猫と犬の水中バトル</title>
   <meta name="description" content="猫と犬を注いで水中で戦わせる3Dベンチマーク。20fpsを守って注ぐ速さを競い、残り20秒で巨大ボスが出現します。" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%F0%9F%90%B1%3C/text%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="css/style.css?v=20261209014839" />
+  <link rel="stylesheet" href="css/style.css?v=20261209022141" />
 
 </head>
 <body>
@@ -47,7 +47,7 @@
       <h1><span class="nk-name">猫<span>VS</span>犬</span></h1>
       <p class="ver" id="ver"></p>
       </div>
-      <p class="lead">左の猫出しと右の犬出しから注ぐ！ 中央で職業ごとに剣・魔法・矢・回復で戦います。決闘が始まると短く変身します。頭上と画面に体力。倒れた子は残ります。図鑑 <b id="dex-title">猫0/3000・犬0/3000</b></p>
+      <p class="lead">左の猫出しと右の犬出しから注ぐ！ 中央で職業ごとに剣・魔法・矢・回復で戦います。決闘が始まると短く変身します。倒れた子は透けて水底に積もります。図鑑 <b id="dex-title">猫0/3000・犬0/3000</b></p>
       <p class="fps-rule" id="fps-rule">20fpsを切らない範囲で、できるだけ速く注ぎます（最速：PC 約300匹/秒、モバイル 約75匹/秒）</p>
       <p class="boost-rule" id="boost-rule">🔥 ブーストは残り30秒から（30fps以上で5秒ごとに倍）。残り20秒を切ると巨大ボス、猫王と犬王が出現！</p>
       <div class="modes">
@@ -107,6 +107,11 @@
     </div>
     <div id="touch-hint" class="touch-hint" aria-hidden="true">猫や犬をタッチしてみてね！</div>
     <div id="squad-call" class="squad-call"></div>
+    <div id="focus-card" class="focus-card" hidden>
+      <b>注目の決闘</b>
+      <div class="fc-row cat"><span id="fc-a"></span><em><i id="fc-ah"></i></em></div>
+      <div class="fc-row dog"><span id="fc-b"></span><em><i id="fc-bh"></i></em></div>
+    </div>
     <div id="banners"></div>
     <div id="boost-layer" aria-hidden="true">
       <div id="bst-edge"></div>
@@ -118,6 +123,7 @@
     <div class="hud-bottom">
       <button type="button" id="btn-back" class="pill back-play" hidden>◀ 戻る</button>
       <button type="button" id="btn-auto" class="pill">自動注ぎ ON</button>
+      <button type="button" id="btn-focus" class="pill">注目 ON</button>
       <button type="button" id="btn-sound" class="pill round">🔊</button>
       <button type="button" id="btn-mode" class="pill">モード</button>
     </div>
@@ -180,7 +186,7 @@
     </div>
   </div>
 
-  <script type="module" src="js/main.js?v=20261209014839"></script>
+  <script type="module" src="js/main.js?v=20261209022141"></script>
 
 <script>
 /* 共有ボタン: navigator.share → fallback copy + toast (X / LINE) */

@@ -111,7 +111,7 @@ export function createSim(opt) {
   const cellStart = new Int32Array(ncell + 1), cellCnt = new Int32Array(ncell);
   let cap = 32768, n = 0; // 計測中は消さない。PC最速約300匹/秒×60秒でも足りる初期容量。足りなければ倍々で伸ばす。
   let px, py, pz, yaw, pit, rol, spd, omg, wph, tmr, stv, bsp, dep, age, sed, fwx, fwz, typ, air, sch, order, cellOf, pose, id, wand, wgo, callPh, callT, callKind;
-  let team, hp, hpMax, ko, job, fmot, boss, atkLeft, knockT, kx, ky, kz, flashT, buffT, freezeT, sqOf, slotOf, focus, windT, windJ, skCd, lastSk, windSk, opp, formOn, xformT;
+  let team, hp, hpMax, ko, job, fmot, boss, atkLeft, knockT, kx, ky, kz, flashT, buffT, freezeT, sqOf, slotOf, focus, windT, windJ, skCd, lastSk, windSk, opp, formOn, xformT, pileX, pileY, pileZ, pileSet, vicT, laneOf;
   let xformFx = 0;
   const alloc = (c, old) => {
     const f = (a) => { const b = new Float32Array(c); if (a) b.set(a.subarray(0, n)); return b; };
@@ -148,6 +148,12 @@ export function createSim(opt) {
     const op = new Int32Array(c); op.fill(-1); if (old && opp) op.set(opp.subarray(0, n)); opp = op;
     const fo2 = new Uint8Array(c); if (old && formOn) fo2.set(formOn.subarray(0, n)); formOn = fo2;
     const xt = new Float32Array(c); if (old && xformT) xt.set(xformT.subarray(0, n)); xformT = xt;
+    const pxp = new Float32Array(c); if (old && pileX) pxp.set(pileX.subarray(0, n)); pileX = pxp;
+    const pyp = new Float32Array(c); if (old && pileY) pyp.set(pileY.subarray(0, n)); pileY = pyp;
+    const pzp = new Float32Array(c); if (old && pileZ) pzp.set(pileZ.subarray(0, n)); pileZ = pzp;
+    const ps = new Uint8Array(c); if (old && pileSet) ps.set(pileSet.subarray(0, n)); pileSet = ps;
+    const vt = new Float32Array(c); if (old && vicT) vt.set(vicT.subarray(0, n)); vicT = vt;
+    const ln = new Int16Array(c); ln.fill(-1); if (old && laneOf) ln.set(laneOf.subarray(0, n)); laneOf = ln;
     const scd = new Float32Array(c); if (old && skCd) scd.set(skCd.subarray(0, n)); skCd = scd;
     const ls = new Uint8Array(c); if (old && lastSk) ls.set(lastSk.subarray(0, n)); lastSk = ls;
     const ws = new Uint8Array(c); if (old && windSk) ws.set(windSk.subarray(0, n)); windSk = ws;
@@ -218,6 +224,11 @@ export function createSim(opt) {
   const pjob = new Uint8Array(PMAX), pteam = new Uint8Array(PMAX), pboss = new Uint8Array(PMAX), pkind = new Uint8Array(PMAX), pelem = new Uint8Array(PMAX);
   const ptgt = new Int32Array(PMAX), patk = new Int32Array(PMAX);
   let fx = [];
+  const pileN = [0, 0];
+  const slotOcc = new Int16Array(30);
+  let spotA = -1, spotB = -1, spotUntil = 0, slowLeft = 0, slowCd = 0, hitStop = 0;
+  const labKey = new Int32Array(16), labAt = new Int32Array(16);
+  let labI = 0;
   const SQ = 40, SLOTN = 5;
   const sqUsed = new Uint8Array(SQ), sqTeam = new Uint8Array(SQ), sqState = new Uint8Array(SQ);
   const sqAlive = new Uint8Array(SQ), sqCount = new Uint8Array(SQ), sqDet = new Uint8Array(SQ);
@@ -240,6 +251,7 @@ export function createSim(opt) {
     fx = []; palive.fill(0);
     sqUsed.fill(0); sqMem.fill(-1); sqLeader.fill(-1); sqTgt.fill(-1);
     sqSerial[0] = sqSerial[1] = 0; strat[0] = strat[1] = 0; stratAnn[0] = stratAnn[1] = -1;
+    pileN[0] = pileN[1] = 0; slotOcc.fill(0); spotA = -1; spotB = -1; spotUntil = 0; slowLeft = 0; slowCd = 0; hitStop = 0;
     cenX[0] = -1.2; cenX[1] = 1.2; cenY[0] = cenY[1] = (yMin + yMax) * 0.5; cenZ[0] = cenZ[1] = -8; cenN[0] = cenN[1] = 1;
   };
   s.setLiveCap = (_c) => { /* 計測中はねこを消さない（再利用もしない） */ };
@@ -280,7 +292,7 @@ export function createSim(opt) {
     callPh[k] = 0; callT[k] = 0; callKind[k] = 0;
     const tm = (nid & 1) === 0 ? 1 : 0; // 偶数IDが犬、奇数が猫。注ぐ速さは1体ずつ（ベンチの匹/秒はそのまま）。
     team[k] = tm;
-    opp[k] = -1; formOn[k] = 0; xformT[k] = 0;
+    opp[k] = -1; formOn[k] = 0; xformT[k] = 0; pileSet[k] = 0; vicT[k] = 0; laneOf[k] = -1;
     const jid = h32(nid * 19 + 3) % JOBS.length;
     job[k] = jid;
     const base = JOBS[jid].hp * (0.88 + (h32(nid + 4) % 36) / 100);
@@ -301,7 +313,10 @@ export function createSim(opt) {
   s.step = () => {
     s.steps++;
     xformFx = 0;
-    const dt = DT, t = s.steps * DT;
+    if (hitStop > 0) { hitStop--; return; }
+    if (slowCd > 0) slowCd -= DT;
+    if (slowLeft > 0) slowLeft = Math.max(0, slowLeft - DT);
+    const dt = slowLeft > 0 ? DT * 0.38 : DT, t = s.steps * DT;
     const b = s.bucket;
     // 空間ハッシュ（近くの仲間を数えるため）
     cellCnt.fill(0);
@@ -380,30 +395,37 @@ export function createSim(opt) {
         px[k] = x; py[k] = y; pz[k] = z;
         continue;
       }
-      // 倒れた体は消さない。沈むか浮いて、力なく漂うだけ（分離計算はしない）。
+      // 倒れた体は消さない。水底の端の山へ沈めて積む（戦闘の真ん中からはどける）。
       if (ko[k]) {
+        if (!pileSet[k]) assignPile(k);
         if (atkLeft[k] > 0) atkLeft[k] = Math.max(0, atkLeft[k] - dt);
         age[k] += dt;
-        const sink = (h32(id[k] * 3) & 1) ? -0.04 : 0.015;
-        y += sink * dt;
-        rol[k] = Math.sin(t * 0.4 + sed[k] * 4) * 0.25;
-        pit[k] = 1.05;
-        spd[k] = 0;
-        const slk = 2.4;
-        if (x > xMax + slk) x = xMax + slk; else if (x < -xMax - slk) x = -xMax - slk;
-        if (y > yMax) y = yMax; else if (y < yMin - 0.05) y = yMin - 0.05;
-        if (z > zNear + slk) z = zNear + slk; else if (z < zFar - slk) z = zFar - slk;
+        const tx = pileX[k], ty = pileY[k], tz = pileZ[k];
+        const u = Math.min(1, dt * 2.8);
+        x += (tx - x) * u; z += (tz - z) * u;
+        y += (ty - y) * Math.min(1, dt * (y > ty + 0.5 ? 2.2 : 1.5));
+        pit[k] = 1.2; rol[k] = ((h32(id[k] * 3) % 9) - 4) * 0.08; spd[k] = 0;
+        yaw[k] = Math.atan2(0 - x, -2 - z);
         px[k] = x; py[k] = y; pz[k] = z;
-        wph[k] = (wph[k] + dt * 0.4) % TAU;
+        wph[k] = (wph[k] + dt * 0.25) % TAU;
         const ok = k * 10; pose[ok + 8] = 0.02; pose[ok + 9] = 0;
         continue;
       }
       if (atkLeft[k] > 0) atkLeft[k] = Math.max(0, atkLeft[k] - dt);
       if (freezeT[k] > 0) { freezeT[k] = Math.max(0, freezeT[k] - dt); spd[k] *= 0.25; sp = spd[k]; }
       if (skCd[k] > 0) skCd[k] = Math.max(0, skCd[k] - dt);
-      if (boss[k] && windT[k] > 0) {
+      if (vicT[k] > 0) vicT[k] = Math.max(0, vicT[k] - dt);
+      if (windT[k] > 0) {
         windT[k] -= dt;
-        if (windT[k] <= 0 && windJ[k] >= 0) { execBoss(k, windJ[k]); windJ[k] = -1; }
+        if (windT[k] <= 0 && windJ[k] >= 0) {
+          const wj = windJ[k]; windJ[k] = -1;
+          if (boss[k]) execBoss(k, wj);
+          else if (wj >= 0 && wj < n && !ko[wj] && !ko[k]) {
+            const list = skillsFor(job[k]);
+            const sk = list[(windSk[k] | 0) % SKILL_N];
+            if (sk) castSkill(k, wj, sk, 1);
+          }
+        }
       }
       // 遠くの子は数ステップに1回だけ本計算（向き変え・仲間よけ）。間のステップは今の速さで進めるだけ。消さない。ボスは毎ステップ。
       if (!boss[k] && z < zNear - 14 && !callPh[k] && ((s.steps + k) % 3) !== 0) {
@@ -528,15 +550,21 @@ export function createSim(opt) {
       const yT = yMin + depthT * (yMax - yMin);
       let ddy = (yT - y) * T.kd; dy += ddy > 1.6 ? 1.6 : ddy < -1.6 ? -1.6 : ddy;
       // 戦隊がいれば陣形と標的へ。いないときだけ敵の重心へ寄る。
-      if (!callPh[k] && opp[k] >= 0 && opp[k] < n && !ko[opp[k]] && !boss[k]) {
+      if (!callPh[k] && vicT[k] > 0) {
+        sDes = 0.12; fmot[k] = 29;
+      } else if (!callPh[k] && opp[k] >= 0 && opp[k] < n && !ko[opp[k]] && !boss[k]) {
       const o = opp[k];
-      const lane = h32(Math.min(id[k], id[o]) * 13 + 5) % 8;
-      const gz = -2.4 - lane * 1.25;
+      let slot = laneOf[k];
+      if (slot < 0 || slot > 29) slot = h32(Math.min(id[k], id[o]) * 13 + 5) % 30;
+      const col = slot % 5, row = (slot / 5) | 0;
+      const cx = -2.8 + col * 1.4;
+      const gz = -1.5 - row * 1.65;
       const ranged = !!(JOB_STYLE[job[k]] || JOB_STYLE[1]).ranged;
-      const gx = (team[k] ? 1 : -1) * (ranged ? 1.65 : 0.9);
-      dx += (gx - x) * 1.8;
-      dz += (gz - z) * 1.8;
-      sDes = Math.max(sDes, 1.75);
+      const half = ranged ? 0.62 : 0.46;
+      const gx = cx + (team[k] ? half : -half);
+      dx += (gx - x) * 2.1;
+      dz += (gz - z) * 2.1;
+      sDes = Math.max(sDes, 1.9);
     } else if (!callPh[k] && sqOf[k] >= 0 && sqUsed[sqOf[k]]) {
         const sid = sqOf[k], slot = slotOf[k] < 5 ? slotOf[k] : 0;
         const own = team[k] ? 1 : -1;
@@ -745,6 +773,7 @@ export function createSim(opt) {
     stepShots(dt);
     pairUp();
     squadThink();
+    pickSpot();
     updateCentroids();
     s.swimN = n;
   };
@@ -859,11 +888,40 @@ export function createSim(opt) {
       for (let i = 0; i < ids.length && i < 8; i++) sqDet[ids[i]] = 1;
     }
   }
-  function hurt(j, dmg, attacker) {
+  function assignPile(k) {
+    const tm = team[k] & 1;
+    const slot = pileN[tm]++;
+    const per = 5;
+    const layer = Math.min(8, (slot / per) | 0);
+    const ang = (slot % per) * (Math.PI * 2 / per) + layer * 0.55;
+    const rad = 0.26 + (slot % per) * 0.07 + (slot > 40 ? ((slot / 5) % 6) * 0.1 : layer * 0.04);
+    const baseX = tm ? 3.4 : -3.4, baseZ = -3.6;
+    pileX[k] = baseX + Math.cos(ang) * rad;
+    pileZ[k] = baseZ + Math.sin(ang) * rad * 0.72;
+    pileY[k] = yMin + 0.05 + layer * 0.2;
+    if (boss[k]) { pileX[k] = baseX + (tm ? -0.15 : 0.15); pileZ[k] = baseZ - 1.05; pileY[k] = yMin + 0.08; }
+    pileSet[k] = 1;
+  }
+  function hurt(j, dmg, attacker, quiet) {
     if (j < 0 || ko[j] || air[j] || dmg <= 0) return 0;
     const dj = job[j] < JOBS.length ? job[j] : 0;
     const dodge = JOBS[dj].dodge + (FIGHT_MOTIONS[fmot[j]] ? FIGHT_MOTIONS[fmot[j]].dodge : 0);
-    if (attacker >= 0 && rr() < dodge) return 0;
+    if (!quiet && attacker >= 0 && !boss[j] && rr() < dodge) {
+      fmot[j] = dj === 4 ? 14 : 3;
+      atkLeft[j] = 0.3;
+      if (pz[j] > -8) emitFx(22, px[j], py[j] + 0.45, pz[j], 1, 0, 0, 0);
+      return 0;
+    }
+    let parry = false;
+    if (!quiet && attacker >= 0 && !boss[j] && (dj === 1 || dj === 4) && rr() < 0.16) {
+      parry = true;
+      dmg *= 0.28;
+      fmot[j] = 14;
+      atkLeft[j] = 0.28;
+      const mx = (px[j] + px[attacker]) * 0.5, my = (py[j] + py[attacker]) * 0.5 + 0.15, mz = (pz[j] + pz[attacker]) * 0.5;
+      emitFx(11, mx, my, mz, mx, my + 0.2, mz, packFx(dj, team[j], 0, 0, 0));
+      if (pz[j] > -8) emitFx(22, px[j], py[j] + 0.5, pz[j], 2, 0, 0, 0);
+    }
     const dealt = boss[j] ? dmg : Math.min(dmg, Math.max(1, hpMax[j] * 0.26));
     hp[j] -= dealt;
     flashT[j] = boss[attacker] ? 0.28 : 0.16;
@@ -891,13 +949,25 @@ export function createSim(opt) {
           if (sqLeader[sid] === j) sqLeader[sid] = -1;
         }
         emitFx(9, px[j], py[j], pz[j], px[j], py[j] + 0.9, pz[j], packFx(job[j], team[j], boss[j], dealt, 0));
+        assignPile(j);
+        if (pz[j] > -9) { hitStop = Math.max(hitStop, boss[j] ? 6 : 4); slowLeft = Math.max(slowLeft, 0.28); }
         const rival = opp[j];
         if (rival >= 0 && rival < n && opp[rival] === j) {
           opp[rival] = -1;
-          if (!ko[rival] && !boss[rival]) emitFx(20, px[rival], py[rival] + 1.05, pz[rival], 0, 1, 0, 0);
+          if (!ko[rival] && !boss[rival]) {
+            emitFx(20, px[rival], py[rival] + 1.05, pz[rival], 0, 1, 0, 0);
+            fmot[rival] = 29; vicT[rival] = 1.05; atkLeft[rival] = 0.7;
+          }
         }
         opp[j] = -1;
+        releasePair(j);
       }
+    } else if (!quiet && hpMax[j] > 0 && hp[j] / hpMax[j] < 0.22 && pz[j] > -8 && slowCd <= 0) {
+      slowLeft = Math.max(slowLeft, 0.42); slowCd = 2.6;
+    }
+    if (parry && attacker >= 0 && attacker < n && !ko[attacker]) {
+      if (pz[j] > -8) emitFx(22, px[attacker], py[attacker] + 0.4, pz[attacker], 3, 0, 0, 0);
+      hurt(attacker, Math.max(1, dealt * 0.35), j, true);
     }
     return dealt | 0;
   }
@@ -919,9 +989,15 @@ export function createSim(opt) {
     return best;
   }
   function presentSkill(k, sk, big) {
-    const near = pz[k] > -11 || (sqOf[k] >= 0 && sqLeader[sqOf[k]] === k) || big || boss[k];
-    if (!near) return;
-    emitFx(18, px[k], py[k] + (boss[k] ? 1.3 : 0.7), pz[k], sk.id, big || boss[k] ? 1 : 0, 0, 0);
+    const featured = k === spotA || k === spotB;
+    if (!big && !boss[k] && !featured && pz[k] < -7.2) return;
+    const mate = opp[k];
+    const key = mate >= 0 && mate < n ? Math.min(id[k] | 0, id[mate] | 0) : (id[k] | 0);
+    if (!big && !boss[k]) {
+      for (let i = 0; i < 16; i++) if (labKey[i] === key && s.steps - labAt[i] < 48) return;
+    }
+    labKey[labI] = key; labAt[labI] = s.steps; labI = (labI + 1) & 15;
+    emitFx(18, px[k], py[k] + (boss[k] ? 1.3 : 0.7), pz[k], sk.id, big || boss[k] || featured ? 1 : 0, 0, 0);
   }
   function castSkill(k, j, sk, clustered) {
     fmot[k] = sk.motion;
@@ -949,6 +1025,10 @@ export function createSim(opt) {
       return;
     }
     emitFx(sk.fx === 2 || sk.fx === 4 || sk.fx === 9 ? 6 : 1, px[k], py[k] + 0.2, pz[k], px[j], py[j], pz[j], packFx(job[k], team[k], big, dmg, sk.elem));
+    if (sk.fx <= 3 || sk.fx === 10 || sk.fx === 11) {
+      const mx = (px[k] + px[j]) * 0.5, my = (py[k] + py[j]) * 0.5 + 0.2, mz = (pz[k] + pz[j]) * 0.5;
+      emitFx(11, mx, my, mz, mx + 0.1, my + 0.15, mz, packFx(job[k], team[k], big, 0, sk.elem));
+    }
     if (sk.fx === 8) emitFx(7, px[k], py[k], pz[k], px[j], py[j], pz[j], packFx(job[k], team[k], big, dmg, 5));
     resolveHit(k, j, dmg, sk.aoe, sk.freeze ? 4 : sk.elem);
     if (sk.hits > 1) resolveHit(k, j, dmg * 0.45, 0, sk.elem);
@@ -1056,8 +1136,36 @@ export function createSim(opt) {
     emitFx(4, px[k], py[k], pz[k], px[k], py[k] + h, pz[k], packFx(job[k], team[k], boss[k], 0, elem));
     emitFx(boss[k] ? 6 : 8, px[k], py[k] + 0.15, pz[k], px[k], py[k] + 0.15, pz[k], packFx(job[k], team[k], boss[k], 0, team[k] ? 2 : 9));
   }
+  function claimSlot(a, b) {
+    let best = 0, bestS = 1e9;
+    const mx = (px[a] + px[b]) * 0.5, mz = (pz[a] + pz[b]) * 0.5;
+    for (let i = 0; i < 30; i++) {
+      const col = i % 5, row = (i / 5) | 0;
+      const cap = row < 3 ? 1 : 2;
+      if (slotOcc[i] >= cap) continue;
+      const cx = -2.8 + col * 1.4, cz = -1.5 - row * 1.65;
+      const score = slotOcc[i] * 80 + (cx - mx) ** 2 + (cz - mz) ** 2;
+      if (score < bestS) { bestS = score; best = i; }
+    }
+    if (slotOcc[best] >= (best < 15 ? 1 : 2)) {
+      let low = 0;
+      for (let i = 1; i < 30; i++) if (slotOcc[i] < slotOcc[low]) low = i;
+      best = low;
+    }
+    slotOcc[best]++;
+    laneOf[a] = laneOf[b] = best;
+  }
+  function releasePair(k) {
+    const s = laneOf[k];
+    if (s < 0 || s > 29) return;
+    const o = opp[k];
+    slotOcc[s] = Math.max(0, slotOcc[s] - 1);
+    laneOf[k] = -1;
+    if (o >= 0 && o < n && laneOf[o] === s) laneOf[o] = -1;
+  }
   function beginDuel(a, b) {
     opp[a] = b; opp[b] = a;
+    claimSlot(a, b);
     startForm(a); startForm(b);
   }
   function pairUp() {
@@ -1067,6 +1175,7 @@ export function createSim(opt) {
         const o = opp[k];
         if (o < 0) continue;
         if (o >= n || ko[k] || ko[o] || air[o] || boss[k] || boss[o] || team[o] === team[k]) {
+          releasePair(k);
           if (o < n && opp[o] === k) opp[o] = -1;
           opp[k] = -1;
         }
@@ -1076,7 +1185,7 @@ export function createSim(opt) {
     const start = n ? (s.steps * 5) % n : 0;
     for (let t = 0; t < n && made < 8; t++) {
       const k = (start + t) % n;
-      if (team[k] !== 0 || ko[k] || air[k] || boss[k] || opp[k] >= 0) continue;
+      if (team[k] !== 0 || ko[k] || air[k] || boss[k] || opp[k] >= 0 || vicT[k] > 0) continue;
       if (job[k] === 2 || job[k] === 9) continue;
       let cx = ((px[k] + ox) * inv) | 0, cy = ((py[k] + oy) * inv) | 0, cz = ((pz[k] + oz) * inv) | 0;
       if (cx < 0) cx = 0; else if (cx >= nx) cx = nx - 1;
@@ -1144,7 +1253,13 @@ export function createSim(opt) {
         const dist = Math.hypot(px[k] - px[j], pz[k] - pz[j]);
         const list = skillsFor(jid);
         const sk = pickSkill(list, k, dist, 1, hpMax[j] > 0 ? hp[j] / hpMax[j] : 1, false);
-        if (sk && (sk.heal || dist <= sk.range + 0.9)) castSkill(k, j, sk, 1);
+        if (sk && (sk.heal || dist <= sk.range + 0.9)) {
+          if (sk.big && !sk.heal && windT[k] <= 0) {
+            windT[k] = 0.34; windJ[k] = j; windSk[k] = sk.i;
+            fmot[k] = 6; atkLeft[k] = 0.34;
+            emitFx(8, px[k], py[k] + 0.05, pz[k], px[k], py[k] + 0.05, pz[k], packFx(jid, team[k], 0, 0, sk.elem));
+          } else castSkill(k, j, sk, 1);
+        }
         continue;
       }
       const mot = FIGHT_MOTIONS[fmot[k] < FIGHT_MOTIONS.length ? fmot[k] : 0];
@@ -1300,6 +1415,24 @@ export function createSim(opt) {
     };
   };
   s.takeFx = () => { const o = fx; fx = []; return o.length ? o : null; };
+  function pickSpot() {
+    if (s.steps < spotUntil && spotA >= 0 && spotA < n && spotB >= 0 && spotB < n && !ko[spotA] && !ko[spotB] && opp[spotA] === spotB) return;
+    let best = -1, bestZ = -1e9;
+    for (let k = 0; k < n; k++) {
+      const o = opp[k];
+      if (o <= k || o >= n || ko[k] || ko[o] || boss[k] || boss[o]) continue;
+      const z = (pz[k] + pz[o]) * 0.5;
+      if (z < -11) continue;
+      if (z > bestZ) { bestZ = z; best = k; }
+    }
+    if (best >= 0) { spotA = best; spotB = opp[best]; spotUntil = s.steps + 220; }
+  }
+  s.spot = () => {
+    if (spotA < 0 || spotB < 0 || spotA >= n || spotB >= n || ko[spotA] || ko[spotB]) return null;
+    const a = spotA, b = spotB;
+    const fin = (hpMax[a] > 0 && hp[a] / hpMax[a] < 0.28) || (hpMax[b] > 0 && hp[b] / hpMax[b] < 0.28) ? 1 : 0;
+    return [id[a], id[b], job[a], job[b], team[a], hp[a], hpMax[a], hp[b], hpMax[b], px[a], py[a], pz[a], px[b], py[b], pz[b], fin];
+  };
   s.duels = () => {
     const out = [];
     for (let k = 0; k < n && out.length < 72; k++) {

@@ -351,6 +351,15 @@ body.bst-shake-6 #c { animation: bstSh6 .7s linear; }
 .th-track.dog i { background: linear-gradient(90deg, #8ec5ff, #2f7fe0); }
 #dmg-layer { position: fixed; inset: 0; pointer-events: none; z-index: 36; overflow: hidden; }
 .squad-call { position: absolute; left: 50%; top: calc(64px + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 43; font-weight: 900; font-size: clamp(16px, 4vw, 26px); color: #fff; text-shadow: 0 2px 0 #5a3116, 0 0 12px rgba(0,0,0,.35); pointer-events: none; white-space: nowrap; }
+.focus-card { position: absolute; left: 12px; bottom: calc(78px + env(safe-area-inset-bottom)); z-index: 44; width: min(280px, 46vw); padding: 8px 10px; border-radius: 12px; background: rgba(255,248,240,.92); color: #4a2c17; box-shadow: 0 4px 0 rgba(90,49,22,.2); pointer-events: none; }
+.focus-card[hidden] { display: none; }
+.focus-card b { display: block; font-size: 13px; margin-bottom: 4px; }
+.focus-card .fc-row { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 800; margin-top: 3px; }
+.focus-card .fc-row span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.focus-card .fc-row em { width: 54px; height: 6px; border-radius: 99px; background: #ead8c4; display: block; overflow: hidden; }
+.focus-card .fc-row i { display: block; height: 100%; width: 100%; background: #e07a2f; }
+.focus-card .fc-row.dog i { background: #3d7fd4; }
+.focus-card .fc-row.dog { color: #1d4f86; }
 .dmg-num { position: absolute; font: 900 14px ui-sans-serif, system-ui, sans-serif; text-shadow: 0 1px 0 #000, 0 0 4px #000; pointer-events: none; white-space: nowrap; }
 .boss-bars { position: absolute; left: 8px; top: calc(168px + env(safe-area-inset-top)); z-index: 42; width: min(230px, 48vw); display: flex; flex-direction: column; gap: 4px; pointer-events: none; }
 .boss-bars[hidden] { display: none; }
