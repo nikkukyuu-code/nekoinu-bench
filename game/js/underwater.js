@@ -1,9 +1,9 @@
 // 猫ベンチ — 景色（描画専用）。上は空と猫出し、その下に水面、さらに下は水中。水槽のガラスや枠は描かない。魚は出さない。
 // 画質ティア（低・中・高・最高）で、雲・波・光の筋・コースティクス・泡・プランクトン・海藻・影の量が変わる。
 import * as THREE from './vendor/three.module.min.js';
-import { FLOOR_Y, seabedDecor, seabedSize, oceanSurface } from './physics-core.js?v=20261209024115';
-import { buildReef } from './reef.js?v=20261209024115';
-import { WATER, NOISE_GLSL, SKY_GLSL, WATERFOG_GLSL, CAUSTIC_GLSL, tileNoise, fbmTile, heightToNormalRG } from './waterlib.js?v=20261209024115';
+import { FLOOR_Y, seabedDecor, seabedSize, oceanSurface } from './physics-core.js?v=20261209025205';
+import { buildReef } from './reef.js?v=20261209025205';
+import { WATER, NOISE_GLSL, SKY_GLSL, WATERFOG_GLSL, CAUSTIC_GLSL, tileNoise, fbmTile, heightToNormalRG } from './waterlib.js?v=20261209025205';
 
 const mulberry = (a) => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -239,7 +239,7 @@ export function buildUnderwater(root, d, ctx = {}) {
   const RAYS_MAX = 12;
   const rayMat = (seed) => new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-    uniforms: { uTime: U.uTime, uRays: U.uRays, uSeed: { value: seed }, uOcean: U.uOcean, uA: { value: 0.2 } },
+    uniforms: { uTime: U.uTime, uRays: U.uRays, uSeed: { value: seed }, uOcean: U.uOcean, uA: { value: 0.1 } },
     toneMapped: true,
     vertexShader: 'varying vec2 vUv; varying vec3 vWP; void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vWP = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
     fragmentShader: `uniform float uTime, uSeed, uRays, uA; varying vec2 vUv; varying vec3 vWP;
@@ -254,7 +254,8 @@ export function buildUnderwater(root, d, ctx = {}) {
         vec3 N = normalize(cross(dFdx(vWP), dFdy(vWP)));
         a *= smoothstep(0.035, 0.16, abs(dot(N, normalize(cameraPosition - vWP))));
         if (a < 0.012) discard;
-        gl_FragColor = vec4(vec3(0.80, 0.97, 1.0) * a, a);
+        vec3 rayC = vWP.x < 0.0 ? vec3(1.0, 0.46, 0.14) : vec3(0.22, 0.55, 1.0);
+        gl_FragColor = vec4(rayC * a * 0.55, a * 0.38);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
@@ -262,7 +263,7 @@ export function buildUnderwater(root, d, ctx = {}) {
   const rays = [];
   const rayH = oceanY - FLOOR_Y;
   for (let i = 0; i < RAYS_MAX; i++) {
-    const rw = 1.4 + rnd() * 2.8, ray = new THREE.Mesh(new THREE.PlaneGeometry(rw, 1), rayMat(rnd() * 8));
+    const rw = 0.42 + rnd() * 0.55, ray = new THREE.Mesh(new THREE.PlaneGeometry(rw, 1), rayMat(rnd() * 8));
     ray.renderOrder = 3;
     ray.userData = { x: (rnd() * 2 - 1) * (hx + 2.5), z: zNear + 1 + (zFar - zNear) * ((i + rnd() * 0.8) / RAYS_MAX), ph: rnd() * 6, rot: -0.38 + (rnd() - 0.5) * 0.12 };
     ray.scale.y = rayH * 0.97; ray.frustumCulled = false; group.add(ray); rays.push(ray);
@@ -329,7 +330,7 @@ export function buildUnderwater(root, d, ctx = {}) {
     fragmentShader: `uniform vec3 fogColor; uniform float fogNear, fogFar; varying float vA; varying float vFD;
       void main(){ float d = length(gl_PointCoord - 0.5) * 2.0; float a = pow(clamp(1.0 - d, 0.0, 1.0), 2.0) * vA;
         a *= 1.0 - smoothstep(fogNear, fogFar, vFD) * 0.8;
-        gl_FragColor = vec4(vec3(0.75, 0.95, 1.0) * a * 1.1, 1.0);
+        gl_FragColor = vec4(vec3(0.35, 0.68, 1.0) * a * 0.42, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
@@ -363,7 +364,7 @@ export function buildUnderwater(root, d, ctx = {}) {
         else { float r = length(q); float ang = abs(q.x * q.y); float star = smoothstep(0.10, 0.0, ang + (r - 0.15) * 0.14) * smoothstep(1.0, 0.1, r); float core = smoothstep(0.35, 0.0, r); a = star * 1.1 + core * 0.9; }
         a *= vA; if (a < 0.01) discard;
         a *= 1.0 - smoothstep(fogNear, fogFar, vFD) * 0.6;
-        gl_FragColor = vec4(mix(vCol, vec3(1.0), 0.35) * a * 1.15, 1.0);
+        gl_FragColor = vec4(vCol * a * 0.7, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
