@@ -1,5 +1,5 @@
 // 猫VS犬ベンチ — 泳ぎ＋猫対犬の戦闘（Web Worker から使う。Node のテストからも同じものを使う）。
-import { JOBS, FIGHT_MOTIONS, BOSS_HP } from './fight.js';
+import { JOBS, FIGHT_MOTIONS, JOB_STYLE, mageElement, BOSS_HP } from './fight.js';
 // ねこは「猫出し」の出口から空中に出て、水面まで速く落ちて入水してから、最後まで魚のように泳ぎ続ける（積もらない・止まらない）。
 // 物理エンジンは使わず、空中の落下と、水中での魚の「泳ぎ方」（進行方向へ向く・なめらかに曲がる・壁や仲間をよける・群れる）を毎ステップ計算する。
 // 約20〜30%のねこは奥行きを往復し、一部はまっすぐカメラへ向かって近づいてから、ガラスの手前で引き返す。
@@ -110,7 +110,7 @@ export function createSim(opt) {
   const cellStart = new Int32Array(ncell + 1), cellCnt = new Int32Array(ncell);
   let cap = 32768, n = 0; // 計測中は消さない。PC最速約300匹/秒×60秒でも足りる初期容量。足りなければ倍々で伸ばす。
   let px, py, pz, yaw, pit, rol, spd, omg, wph, tmr, stv, bsp, dep, age, sed, fwx, fwz, typ, air, sch, order, cellOf, pose, id, wand, wgo, callPh, callT, callKind;
-  let team, hp, hpMax, ko, job, fmot, boss, atkLeft;
+  let team, hp, hpMax, ko, job, fmot, boss, atkLeft, knockT, kx, ky, kz, flashT, buffT;
   const alloc = (c, old) => {
     const f = (a) => { const b = new Float32Array(c); if (a) b.set(a.subarray(0, n)); return b; };
     px = f(old && px); py = f(old && py); pz = f(old && pz); yaw = f(old && yaw); pit = f(old && pit); rol = f(old && rol);
@@ -131,6 +131,12 @@ export function createSim(opt) {
     const hp2 = new Float32Array(c); if (old && hp) hp2.set(hp.subarray(0, n)); hp = hp2;
     const hm2 = new Float32Array(c); if (old && hpMax) hm2.set(hpMax.subarray(0, n)); hpMax = hm2;
     const al2 = new Float32Array(c); if (old && atkLeft) al2.set(atkLeft.subarray(0, n)); atkLeft = al2;
+    const kt2 = new Float32Array(c); if (old && knockT) kt2.set(knockT.subarray(0, n)); knockT = kt2;
+    const kx2 = new Float32Array(c); if (old && kx) kx2.set(kx.subarray(0, n)); kx = kx2;
+    const ky2 = new Float32Array(c); if (old && ky) ky2.set(ky.subarray(0, n)); ky = ky2;
+    const kz2 = new Float32Array(c); if (old && kz) kz2.set(kz.subarray(0, n)); kz = kz2;
+    const fl2 = new Float32Array(c); if (old && flashT) fl2.set(flashT.subarray(0, n)); flashT = fl2;
+    const bf2 = new Float32Array(c); if (old && buffT) bf2.set(buffT.subarray(0, n)); buffT = bf2;
     const s2 = new Int32Array(c); if (old) s2.set(sch.subarray(0, n)); sch = s2;
     const i2 = new Int32Array(c); if (old) i2.set(id.subarray(0, n)); id = i2;
     order = new Int32Array(c); cellOf = new Int32Array(c);
@@ -150,7 +156,10 @@ export function createSim(opt) {
     nextId: 1, poured: 0, steps: 0, waterY: S, swimN: 0, splashes: [],
     liveCap: 1e9, recyc: 0,
     cats: 0, dogs: 0, koCat: 0, koDog: 0, bossOn: 0, bossCatI: -1, bossDogI: -1,
-    bucket: { x: 0, y: bucketYOf(H), rot: 0, vel: 0 },
+    hpCat: 0, hpCatMax: 0, hpDog: 0, hpDogMax: 0,
+    catBucket: { x: -2.15, y: bucketYOf(H), rot: 0.08, vel: 0 },
+    dogBucket: { x: 2.15, y: bucketYOf(H), rot: -0.08, vel: 0 },
+    bucket: { x: -2.15, y: bucketYOf(H), rot: 0.08, vel: 0 },
     bounds: { xMax, zNear, zFar, yMin, yMax },
     get count() { return n; }, pose: () => pose, ids: () => id,
     call(catId) {
@@ -186,7 +195,16 @@ export function createSim(opt) {
     const g = (a) => { const b = new Float32Array(c); b.set(a); return b; };
     sCx = g(sCx); sCy = g(sCy); sCz = g(sCz); sFx = g(sFx); sFz = g(sFz); sN = g(sN); tCx = g(tCx); tCy = g(tCy); tCz = g(tCz); tFx = g(tFx); tFz = g(tFz); tN = g(tN); schoolCap = c;
   }
-  // 前フレームのチーム重心（猫0・犬1）。個体はここへ寄ってから殴り合う。全探索はしない。
+  // 弾はプール（最大36）。描画イベントはスナップショットまで溜めて、手前とボスを優先して上限する。
+  const PMAX = 36;
+  const palive = new Uint8Array(PMAX);
+  const ppx = new Float32Array(PMAX), ppy = new Float32Array(PMAX), ppz = new Float32Array(PMAX);
+  const ptx = new Float32Array(PMAX), pty = new Float32Array(PMAX), ptz = new Float32Array(PMAX);
+  const pspd = new Float32Array(PMAX), pdmg = new Float32Array(PMAX), paoe = new Float32Array(PMAX);
+  const pjob = new Uint8Array(PMAX), pteam = new Uint8Array(PMAX), pboss = new Uint8Array(PMAX), pkind = new Uint8Array(PMAX), pelem = new Uint8Array(PMAX);
+  const ptgt = new Int32Array(PMAX), patk = new Int32Array(PMAX);
+  let fx = [];
+  // 前フレームのチーム重心（猫0・犬1）。前線は敵の重心へ、魔法と弓は自陣側に残る。
   const cenX = new Float32Array([-1.2, 1.2]);
   const cenY = new Float32Array([(yMin + yMax) * 0.5, (yMin + yMax) * 0.5]);
   const cenZ = new Float32Array([-8, -8]);
@@ -194,23 +212,28 @@ export function createSim(opt) {
   s.clear = () => {
     n = 0; s.nextId = 1; s.poured = 0; s.steps = 0; s.recyc = 0; schoolN = 0; schoolSeq = 0; callN = 0; sN.fill(0); tN.fill(0); s.splashes.length = 0;
     s.cats = 0; s.dogs = 0; s.koCat = 0; s.koDog = 0; s.bossOn = 0; s.bossCatI = -1; s.bossDogI = -1;
+    s.hpCat = 0; s.hpCatMax = 0; s.hpDog = 0; s.hpDogMax = 0;
+    fx = []; palive.fill(0);
     cenX[0] = -1.2; cenX[1] = 1.2; cenY[0] = cenY[1] = (yMin + yMax) * 0.5; cenZ[0] = cenZ[1] = -8; cenN[0] = cenN[1] = 1;
   };
   s.setLiveCap = (_c) => { /* 計測中はねこを消さない（再利用もしない） */ };
 
-  /** 猫出しの出口（空中）から一匹だけ出す。空中を速く落ち、水面に入ってから自分で泳ぎだす。 */
+  /** 猫は左の猫出し、犬は右の犬出しから一匹だけ出す。注ぐ間隔（合計の匹/秒）は変えない。 */
   s.pourOne = (rnd, onCat, late = 0) => {
     if (n >= cap) { cap = Math.max(cap * 2, 8192); alloc(cap, true); }
-    const b = s.bucket, sn = Math.sin(b.rot), cs = Math.cos(b.rot);
-    const ly = OPEN_Y - r * 0.9;
-    const lx = (rnd() - 0.5) * OPEN_R * 0.5;
     const k = n++;
     const nid = s.nextId++;
+    const tm0 = (nid & 1) === 0 ? 1 : 0;
+    const b = tm0 ? s.dogBucket : s.catBucket;
+    const sn = Math.sin(b.rot), cs = Math.cos(b.rot);
+    const ly = OPEN_Y - r * 0.9;
+    const lx = (rnd() - 0.5) * OPEN_R * 0.5;
     const ty = swimTypeOf(nid), T = SWIM_TYPES[ty];
     id[k] = nid;
     px[k] = b.x + lx * cs - ly * sn; py[k] = b.y + lx * sn + ly * cs; pz[k] = (rnd() - 0.5) * 0.35;
-    // 出口から出る向き: 下むき（猫出しの傾きにそう）に、少しだけ横向きをまぜる
-    const dx0 = sn * 0.95 + (rnd() - 0.5) * 0.28, dy0 = -cs * 0.95, dz0 = (rnd() - 0.5) * 0.2;
+    // 出口から下へ。左右の注ぎ口から中央へ少し寄る。
+    const inward = tm0 ? -0.42 : 0.42;
+    const dx0 = sn * 0.72 + inward + (rnd() - 0.5) * 0.22, dy0 = -cs * 0.92, dz0 = (rnd() - 0.5) * 0.18;
     const len = Math.hypot(dx0, dy0, dz0) || 1;
     yaw[k] = Math.atan2(dx0, dz0); pit[k] = Math.asin(Math.max(-1, Math.min(1, dy0 / len))); rol[k] = 0;
     spd[k] = FALL_SPEED; omg[k] = 0; wph[k] = rnd() * TAU; tmr[k] = 0; stv[k] = 0; age[k] = 0; sed[k] = rnd();
@@ -295,6 +318,13 @@ export function createSim(opt) {
       }
     }
     for (let k = 0; k < n; k++) {
+      if (flashT[k] > 0) flashT[k] = Math.max(0, flashT[k] - dt);
+      if (buffT[k] > 0) buffT[k] = Math.max(0, buffT[k] - dt);
+      if (knockT[k] > 0) {
+        knockT[k] -= dt;
+        px[k] += kx[k] * dt; py[k] += ky[k] * dt; pz[k] += kz[k] * dt;
+        kx[k] *= 0.86; ky[k] *= 0.86; kz[k] *= 0.86;
+      }
       const ty = typ[k], T = SWIM_TYPES[ty];
       let x = px[k], y = py[k], z = pz[k], yw = yaw[k], pt = pit[k], sp = spd[k];
       // 空中を落下中（水面に入るまでは泳がない）
@@ -464,14 +494,21 @@ export function createSim(opt) {
       // 敵チームの重心へ寄る（近くの1体を総当たりしない）。呼ばれている間は見せポーズを優先。
       if (!callPh[k]) {
         const eTeam = team[k] ^ 1;
+        const stl = JOB_STYLE[job[k]] || JOB_STYLE[1];
+        const ranged = !boss[k] && stl.ranged;
         if (cenN[eTeam] > 0) {
           const ex = cenX[eTeam] - x, ey = cenY[eTeam] - y, ez = cenZ[eTeam] - z;
           const el = Math.hypot(ex, ez) || 1;
-          const pull = boss[k] ? 1.85 : 0.95;
+          const pull = boss[k] ? 1.7 : ranged ? 0.28 : (stl.role === 'heal' || stl.role === 'song') ? 0.5 : 1.35;
           dx += (ex / el) * pull;
-          dz += (ez / el) * pull;
-          const eyC = ey * 0.15; dy += eyC > 0.6 ? 0.6 : eyC < -0.6 ? -0.6 : eyC;
-          if (boss[k]) sDes = Math.max(sDes, 2.6);
+          dz += (ez / el) * pull * (ranged ? 0.35 : 1);
+          const eyC = ey * 0.12; dy += eyC > 0.5 ? 0.5 : eyC < -0.5 ? -0.5 : eyC;
+          if (boss[k]) sDes = Math.max(sDes, 2.5);
+          else if (!ranged) sDes = Math.max(sDes, 1.35);
+        }
+        if (ranged) {
+          const home = team[k] ? 1.7 : -1.7;
+          dx += (home - x) * 0.55;
         }
       }
       // 仲間とぶつからない（ゆるく広がる）。呼ばれて手前に来るねこは押されず、周りが道を空ける
@@ -513,13 +550,17 @@ export function createSim(opt) {
           dx += sFx[sc] / al * 0.7; dz += sFz[sc] / al * 0.4;
         }
       }
-      // 猫出し（出たて・落下中のねこは通れる）
+      // 左右の注ぎ口（出たて・落下中の子は通れる）
       if (a > 1.0) {
-        const bx = x - bxs, by2 = y - bys;
-        if (Math.abs(bx) < 1.9 && by2 > -1.1 && by2 < 1.6 && Math.abs(z) < 1.7) {
-          const bl = Math.hypot(bx, by2 * 0.8, z * 0.8) || 0.1, w = 2.4 * (1 - Math.min(1, bl / 2.3));
-          dx += bx / bl * w; dy += by2 / bl * w * 0.8; dz += z / bl * w * 0.5;
-        }
+        const avoid = (bx0, by0) => {
+          const bx = x - bx0, by2 = y - by0;
+          if (Math.abs(bx) < 1.9 && by2 > -1.1 && by2 < 1.6 && Math.abs(z) < 1.7) {
+            const bl = Math.hypot(bx, by2 * 0.8, z * 0.8) || 0.1, w = 2.4 * (1 - Math.min(1, bl / 2.3));
+            dx += bx / bl * w; dy += by2 / bl * w * 0.8; dz += z / bl * w * 0.5;
+          }
+        };
+        avoid(s.catBucket.x, s.catBucket.y);
+        avoid(s.dogBucket.x, s.dogBucket.y);
       }
       // 水底の岩・サンゴ
       if (y < FLOOR_Y + 2.2) {
@@ -629,12 +670,39 @@ export function createSim(opt) {
       const o = k * 10; pose[o + 8] = amp > 0.3 ? 0.3 : amp; pose[o + 9] = om * 0.1 > 0.26 ? 0.26 : (om * 0.1 < -0.26 ? -0.26 : om * 0.1);
     }
     fightPass();
+    stepShots(dt);
     updateCentroids();
     s.swimN = n;
   };
-  function hurt(j, dmg) {
-    if (ko[j] || air[j] || dmg <= 0) return;
-    hp[j] -= dmg;
+  const FX_CAP = 28;
+  function emitFx(type, x, y, z, x2, y2, z2, pack) {
+    if (fx.length >= FX_CAP * 8) return;
+    if (z < -22 && type !== 1) return;
+    fx.push(type, x, y, z, x2, y2, z2, pack);
+  }
+  function packFx(job, team, boss, dmg, elem) {
+    return (job & 15) + ((team & 1) << 4) + (boss ? 32 : 0) + ((Math.max(0, Math.min(255, dmg | 0))) << 6) + ((elem & 7) << 14);
+  }
+  function hurt(j, dmg, attacker) {
+    if (j < 0 || ko[j] || air[j] || dmg <= 0) return 0;
+    const dj = job[j] < JOBS.length ? job[j] : 0;
+    const dodge = JOBS[dj].dodge + (FIGHT_MOTIONS[fmot[j]] ? FIGHT_MOTIONS[fmot[j]].dodge : 0);
+    if (attacker >= 0 && rr() < dodge) return 0;
+    const dealt = boss[j] ? dmg : Math.min(dmg, Math.max(1, hpMax[j] * 0.26));
+    hp[j] -= dealt;
+    flashT[j] = boss[attacker] ? 0.28 : 0.16;
+    if (attacker >= 0) {
+      const dx = px[j] - px[attacker], dy = py[j] - py[attacker], dz = pz[j] - pz[attacker];
+      const L = Math.hypot(dx, dy, dz) || 1;
+      const pow = boss[attacker] ? 5.2 : (job[attacker] === 7 ? 2.6 : job[attacker] === 4 ? 1.5 : 2.0);
+      kx[j] += dx / L * pow; ky[j] += 0.7 + dy / L * 0.4; kz[j] += dz / L * pow;
+      knockT[j] = boss[attacker] ? 0.42 : 0.26;
+      const lx = px[attacker] - px[j], lz = pz[attacker] - pz[j];
+      const Ll = Math.hypot(lx, lz) || 1;
+      kx[attacker] += lx / Ll * (boss[attacker] ? 1.4 : 0.9);
+      kz[attacker] += lz / Ll * (boss[attacker] ? 1.4 : 0.9);
+      knockT[attacker] = 0.14;
+    }
     if (hp[j] <= 0) {
       hp[j] = 0;
       if (!ko[j]) {
@@ -642,31 +710,85 @@ export function createSim(opt) {
         if (team[j] === 0) s.koCat++; else s.koDog++;
       }
     }
+    return dealt | 0;
   }
-  /** 空間ハッシュの自分のセルと隣だけ。数が多いときは攻撃間隔を広げて O(n) に抑える。倒れた体は対象にしない。 */
+  function launch(k, j, kind, dmg, aoe, elem) {
+    let slot = -1;
+    for (let i = 0; i < PMAX; i++) if (!palive[i]) { slot = i; break; }
+    const x = px[k], y = py[k] + (boss[k] ? 0.55 : 0.2), z = pz[k];
+    const tx = px[j], ty = py[j] + 0.12, tz = pz[j];
+    emitFx(2, x, y, z, tx, ty, tz, packFx(job[k], team[k], boss[k], dmg, elem));
+    if (slot < 0) { resolveHit(k, j, dmg, aoe, elem); return; }
+    palive[slot] = 1;
+    ppx[slot] = x; ppy[slot] = y; ppz[slot] = z;
+    ptx[slot] = tx; pty[slot] = ty; ptz[slot] = tz;
+    pjob[slot] = job[k]; pteam[slot] = team[k]; pboss[slot] = boss[k] ? 1 : 0;
+    pkind[slot] = kind; pdmg[slot] = dmg; paoe[slot] = aoe; pelem[slot] = elem; ptgt[slot] = j; patk[slot] = k;
+    const base = kind === 5 ? 11 : kind === 6 ? 8.6 : kind === 7 ? 5.1 : 6.3;
+    pspd[slot] = boss[k] ? base * 1.25 : base;
+    atkLeft[k] = boss[k] ? 0.5 : 0.32;
+  }
+  function resolveHit(atk, j, dmg, aoe, elem) {
+    if (j < 0) return;
+    const dealt = hurt(j, dmg * (buffT[atk] > 0 ? 1.35 : 1), atk);
+    if (dealt > 0 && (pz[j] > -18 || boss[atk] || boss[j])) emitFx(3, px[atk], py[atk], pz[atk], px[j], py[j], pz[j], packFx(job[atk], team[j], boss[atk] || boss[j], dealt, elem));
+    if (aoe > 0.2) {
+      let extra = 0;
+      const rad = boss[atk] ? aoe * 1.8 : aoe;
+      const r2 = rad * rad;
+      const c0 = cellOf[j];
+      const start = Math.max(0, c0 - 1), end = Math.min(ncell - 1, c0 + 1);
+      for (let c = start; c <= end && extra < (boss[atk] ? 6 : 3); c++) {
+        for (let q = cellStart[c], e = cellStart[c + 1]; q < e && extra < 6; q++) {
+          const u = order[q];
+          if (u === j || u === atk || ko[u] || air[u] || team[u] === team[atk]) continue;
+          const dx = px[u] - px[j], dy = py[u] - py[j], dz = pz[u] - pz[j];
+          if (dx * dx + dy * dy + dz * dz > r2) continue;
+          const d2 = hurt(u, dmg * 0.55, atk);
+          if (d2 > 0) { extra++; emitFx(3, px[j], py[j], pz[j], px[u], py[u], pz[u], packFx(job[atk], team[u], boss[atk], d2, elem)); }
+        }
+      }
+    }
+  }
+  function stepShots(dt) {
+    for (let i = 0; i < PMAX; i++) {
+      if (!palive[i]) continue;
+      const dx = ptx[i] - ppx[i], dy = pty[i] - ppy[i], dz = ptz[i] - ppz[i];
+      const dist = Math.hypot(dx, dy, dz);
+      const step = pspd[i] * dt;
+      if (dist <= step + 0.28) {
+        palive[i] = 0;
+        const j = ptgt[i];
+        if (j >= 0 && j < n && !ko[j] && !air[j]) resolveHit(patk[i], j, pdmg[i], paoe[i], pelem[i]);
+        else emitFx(3, ppx[i], ppy[i], ppz[i], ptx[i], pty[i], ptz[i], packFx(pjob[i], pteam[i], pboss[i], 0, pelem[i]));
+      } else {
+        const invd = 1 / (dist || 1);
+        ppx[i] += dx * invd * step; ppy[i] += dy * invd * step; ppz[i] += dz * invd * step;
+      }
+    }
+  }
+  /** 空間ハッシュの自分のセルと隣だけ。数が多いときは攻撃間隔を広げる。倒れた体は消さない。 */
   function fightPass() {
     if (n < 2) return;
     const strideN = n > 8000 ? 24 : n > 2000 ? 16 : 0;
     for (let k = 0; k < n; k++) {
-      if (ko[k] || air[k] || age[k] < 0.5) continue;
+      if (ko[k] || air[k] || age[k] < 0.45) continue;
       const jid = job[k] < JOBS.length ? job[k] : 0;
       const J = JOBS[jid];
-      const every = boss[k] ? 18 : (strideN || J.every);
+      const style = JOB_STYLE[jid] || JOB_STYLE[1];
+      const every = boss[k] ? 12 : (strideN || J.every);
       if (((s.steps + k) % every) !== 0) continue;
       const mot = FIGHT_MOTIONS[fmot[k] < FIGHT_MOTIONS.length ? fmot[k] : 0];
-      const range = boss[k] ? 3.4 : Math.max(J.range * mot.range, sepR * 1.05);
+      const range = boss[k] ? 3.6 : Math.max(style.ranged ? style.speed * 0.28 + 1.5 : (J.range * mot.range), style.ranged ? 2.05 : sepR * 1.15);
       const r2 = range * range;
-      if (J.heal > 0 && !boss[k]) hp[k] = Math.min(hpMax[k], hp[k] + J.heal * 0.35);
       const x = px[k], y = py[k], z = pz[k], tm = team[k];
       let cx = ((x + ox) * inv) | 0, cy = ((y + oy) * inv) | 0, cz = ((z + oz) * inv) | 0;
       if (cx < 0) cx = 0; else if (cx >= nx) cx = nx - 1;
       if (cy < 0) cy = 0; else if (cy >= ny) cy = ny - 1;
       if (cz < 0) cz = 0; else if (cz >= nz) cz = nz - 1;
-      const rad = boss[k] ? 2 : 1;
-      let seen = 0, best = -1, bestD = r2;
-      const capSeen = boss[k] ? 28 : 8;
-      const hits = boss[k] ? [] : null;
-      let healed = false;
+      const rad = boss[k] ? 2 : (style.ranged ? 1 : 1);
+      let seen = 0, best = -1, bestD = r2, ally = -1, allyMiss = 1e9;
+      const capSeen = boss[k] ? 24 : 8;
       scan: for (let gz = cz - rad; gz <= cz + rad; gz++) {
         if (gz < 0 || gz >= nz) continue;
         for (let gy = cy - rad; gy <= cy + rad; gy++) {
@@ -681,29 +803,47 @@ export function createSim(opt) {
               if (++seen > capSeen) break scan;
               const ex = x - px[j], ey = y - py[j], ez = z - pz[j], d2 = ex * ex + ey * ey + ez * ez;
               if (team[j] === tm) {
-                if (!healed && J.heal > 0 && hp[j] < hpMax[j] * 0.98 && d2 < r2) {
-                  hp[j] = Math.min(hpMax[j], hp[j] + J.heal);
-                  healed = true;
-                }
+                if (hp[j] < hpMax[j] * 0.995 && d2 < allyMiss) { allyMiss = d2; ally = j; }
                 continue;
               }
               if (d2 < bestD) { bestD = d2; best = j; }
-              if (hits && d2 < r2 && hits.length < 8) hits.push(j);
             }
           }
         }
       }
-      const dmg = J.atk * mot.dmg * (boss[k] ? 2.4 : 1) * (0.85 + rr() * 0.3);
-      const swing = (j) => {
-        if (j < 0) return;
-        const dj = job[j] < JOBS.length ? job[j] : 0;
-        const dodge = JOBS[dj].dodge + (FIGHT_MOTIONS[fmot[j]] ? FIGHT_MOTIONS[fmot[j]].dodge : 0);
-        if (rr() < dodge) return;
-        const dealt = boss[j] ? dmg : Math.min(dmg, hpMax[j] * 0.28);
-        hurt(j, dealt);
-      };
-      if (boss[k]) { for (let i = 0; i < hits.length; i++) swing(hits[i]); atkLeft[k] = 0.55; }
-      else if (best >= 0) { swing(best); atkLeft[k] = 0.4; }
+      const show = boss[k] || z > -18;
+      if (style.role === 'heal' || J.heal > 0) {
+        const target = ally >= 0 && allyMiss < r2 * 1.4 ? ally : k;
+        const gain = J.heal || 4;
+        const before = hp[target];
+        hp[target] = Math.min(hpMax[target], hp[target] + gain);
+        const got = Math.round(hp[target] - before);
+        buffT[target] = Math.max(buffT[target], 0.8);
+        if (show) {
+          emitFx(4, px[target], py[target] + 0.2, pz[target], px[target], py[target] + 0.55, pz[target], packFx(jid, team[target], 0, got, 8));
+          if (got > 0) emitFx(3, px[k], py[k], pz[k], px[target], py[target], pz[target], packFx(jid, team[target], 0, got, 8));
+        }
+        if (style.role === 'heal' && best < 0) { atkLeft[k] = 0.35; continue; }
+      }
+      if (style.role === 'song') {
+        const target = ally >= 0 ? ally : k;
+        buffT[target] = 2.2;
+        buffT[k] = Math.max(buffT[k], 1.2);
+        if (show) emitFx(5, px[k], py[k] + 0.15, pz[k], px[target], py[target] + 0.4, pz[target], packFx(jid, tm, boss[k], 0, 9));
+      }
+      if (best < 0) continue;
+      let elem = style.kind;
+      if (jid === 0) elem = 3 + mageElement(id[k]);
+      const dmg = J.atk * mot.dmg * (boss[k] ? 2.6 : 1) * (buffT[k] > 0 ? 1.25 : 1) * (0.9 + rr() * 0.25);
+      if (style.ranged || (boss[k] && team[k] === 1)) {
+        const kind = boss[k] && team[k] === 1 ? 5 : elem;
+        launch(k, best, kind, dmg, boss[k] ? 1.4 : style.aoe, kind);
+        if (boss[k] && show) emitFx(1, x, y + 0.4, z, px[best], py[best], pz[best], packFx(jid, tm, 1, dmg, kind));
+      } else {
+        atkLeft[k] = boss[k] ? 0.55 : 0.34;
+        if (show) emitFx(1, x, y + 0.15, z, px[best], py[best], pz[best], packFx(jid, tm, boss[k], dmg, elem));
+        resolveHit(k, best, dmg, boss[k] ? 1.3 : 0, elem);
+      }
     }
   }
   function updateCentroids() {
@@ -754,6 +894,8 @@ export function createSim(opt) {
       if (ko[k]) f |= 2;
       if (boss[k]) f |= 4;
       if (atkLeft[k] > 0) f |= 8;
+      if (flashT[k] > 0.02) f |= 16;
+      if (buffT[k] > 0.02) f |= 32;
       dst[o] = f;
       dst[o + 1] = job[k];
       dst[o + 2] = fmot[k];
@@ -765,11 +907,21 @@ export function createSim(opt) {
     let ch = 0, cm = 0, dh = 0, dm = 0;
     if (s.bossCatI >= 0 && s.bossCatI < n) { ch = hp[s.bossCatI]; cm = hpMax[s.bossCatI]; }
     if (s.bossDogI >= 0 && s.bossDogI < n) { dh = hp[s.bossDogI]; dm = hpMax[s.bossDogI]; }
+    let hc = 0, hcm = 0, hd = 0, hdm = 0;
+    const st = n > 5000 ? 4 : 1;
+    for (let k = 0; k < n; k += st) {
+      if (team[k]) { hd += hp[k]; hdm += hpMax[k]; }
+      else { hc += hp[k]; hcm += hpMax[k]; }
+    }
+    if (st > 1) { hc *= st; hcm *= st; hd *= st; hdm *= st; }
+    s.hpCat = hc; s.hpCatMax = hcm; s.hpDog = hd; s.hpDogMax = hdm;
     return {
       cats: s.cats, dogs: s.dogs, koCat: s.koCat, koDog: s.koDog, bossOn: s.bossOn,
       bossCatHp: ch, bossCatMax: cm, bossDogHp: dh, bossDogMax: dm, n,
+      hpCat: hc, hpCatMax: hcm, hpDog: hd, hpDogMax: hdm,
     };
   };
+  s.takeFx = () => { const o = fx; fx = []; return o.length ? o : null; };
   /** 描画用に姿勢を詰める（1匹10個）。毎ステップではなく、送るときだけ呼ぶ。 */
   s.sync = () => {
     for (let k = 0; k < n; k++) {

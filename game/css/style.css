@@ -343,6 +343,14 @@ body.bst-shake-6 #c { animation: bstSh6 .7s linear; }
 .hud-split .team-cat { color: #e25a1c; }
 .hud-split .team-dog { color: #1d6fbf; }
 .hud-ko { font-size: 11px; font-weight: 800; opacity: .85; margin: 1px 0 2px; }
+.team-hp { margin-top: 4px; display: flex; flex-direction: column; gap: 3px; }
+.th { display: grid; grid-template-columns: 2.2em 1fr; gap: 4px; align-items: center; font-size: 10px; font-weight: 900; }
+.th-track { height: 8px; border-radius: 99px; background: #efe4d6; overflow: hidden; }
+.th-track i { display: block; height: 100%; width: 0%; border-radius: 99px; }
+.th-track.cat i { background: linear-gradient(90deg, #ffb15a, #ff5a2a); }
+.th-track.dog i { background: linear-gradient(90deg, #8ec5ff, #2f7fe0); }
+#dmg-layer { position: fixed; inset: 0; pointer-events: none; z-index: 36; overflow: hidden; }
+.dmg-num { position: absolute; font: 900 14px ui-sans-serif, system-ui, sans-serif; text-shadow: 0 1px 0 #000, 0 0 4px #000; pointer-events: none; white-space: nowrap; }
 .boss-bars { position: absolute; left: 8px; top: calc(168px + env(safe-area-inset-top)); z-index: 42; width: min(230px, 48vw); display: flex; flex-direction: column; gap: 4px; pointer-events: none; }
 .boss-bars[hidden] { display: none; }
 .bb { display: grid; grid-template-columns: 2.2em 1fr auto; gap: 4px; align-items: center; background: rgba(255, 251, 244, .94); border: 2px solid #ffd2a6; border-radius: 10px; padding: 3px 6px; font-size: 11px; font-weight: 900; }

@@ -1,9 +1,9 @@
 // 猫ベンチ — 1000 kinds of cats, 48 facial expressions, 30 land + 18 swim motions, 30 cute static poses (vertex shader).
 // Everything is drawn by ONE InstancedMesh + ONE ShaderMaterial so thousands of cats stay cheap.
 import * as THREE from './vendor/three.module.min.js';
-import { NOISE_GLSL, WATERFOG_GLSL, CAUSTIC_GLSL } from './waterlib.js?v=20261209005047';
-import { COAT_GLSL } from './coat.js?v=20261209005047';
-import { designs, DESIGN_N } from './designs.js?v=20261209005047';
+import { NOISE_GLSL, WATERFOG_GLSL, CAUSTIC_GLSL } from './waterlib.js?v=20261209011721';
+import { COAT_GLSL } from './coat.js?v=20261209011721';
+import { designs, DESIGN_N } from './designs.js?v=20261209011721';
 
 export const COLORS = [
   ['しろ', 0xf6f1ea], ['くろ', 0x2b2627], ['ちゃトラ', 0xe8963f], ['はいいろ', 0x9a9a9e], ['クリーム', 0xf2d6a2],
@@ -272,7 +272,7 @@ attribute vec3 aWig;    // swim: tail-beat phase, amplitude, bend (turning)
 attribute vec4 aVital;  // species(0 cat/1 dog), hp01, job, packed motion+ko+boss+atk
 uniform float uTime; uniform float uAnimFrom;
 varying vec4 vDes; varying vec3 vN; varying vec3 vObj; varying vec3 vC1; varying vec3 vC2; varying vec3 vC3; varying vec2 vUv; varying float vPart; varying float vPat; varying float vFace; varying vec3 vView; varying float vFogDepth; varying vec3 vWP; varying vec3 vNW;
-varying float vHp; varying float vJob; varying float vKo; varying float vBoss; varying float vSpecies;
+varying float vHp; varying float vJob; varying float vKo; varying float vBoss; varying float vSpecies; varying float vFlash; varying float vBuff;
 mat2 rot(float a){ float c=cos(a), s=sin(a); return mat2(c,-s,s,c); }
 float bit(float m, float b){ return mod(floor(m / b + 0.001), 2.0); }
 void main(){
@@ -285,6 +285,8 @@ void main(){
   float ko = mod(floor(bits / 32.0), 2.0);
   float boss = mod(floor(bits / 64.0), 2.0);
   float atk = step(0.5, mod(floor(bits / 128.0), 2.0));
+  float flash = step(0.5, mod(floor(bits / 256.0), 2.0));
+  float buff = step(0.5, mod(floor(bits / 512.0), 2.0));
   float hide = 0.0;
   if (part > 5.5 && part < 6.5) { hide = 1.0 - max(bit(acc,1.0), bit(acc,32.0)); if (bit(acc,32.0) > 0.5) { p.xz *= 1.06; p.y += (p.y + 0.2) * 1.8; } }
   if (part > 6.5 && part < 7.5) hide = 1.0 - bit(acc, 2.0);
@@ -609,7 +611,7 @@ void main(){
   }
   if (boss > 0.5) p *= 1.0 + sin(uTime * 3.0) * 0.012;
   p *= 1.0 - hide;
-  vHp = hp01; vJob = jobf; vKo = ko; vBoss = boss; vSpecies = species;
+  vHp = hp01; vJob = jobf; vKo = ko; vBoss = boss; vSpecies = species; vFlash = flash; vBuff = buff;
   vec4 wp = modelMatrix * instanceMatrix * vec4(p, 1.0);
   vec4 mv = viewMatrix * wp;
   vN = normalize(normalMatrix * mat3(instanceMatrix) * n);
@@ -623,7 +625,7 @@ const FRAG = /* glsl */`
 uniform sampler2D uFaces;
 uniform vec3 fogColor; uniform float fogNear; uniform float fogFar; uniform float uTime; uniform float uQ; uniform float uOcean;
 varying vec4 vDes; varying vec3 vN; varying vec3 vObj; varying vec3 vC1; varying vec3 vC2; varying vec3 vC3; varying vec2 vUv; varying float vPart; varying float vPat; varying float vFace; varying vec3 vView; varying float vFogDepth; varying vec3 vWP; varying vec3 vNW;
-varying float vHp; varying float vJob; varying float vKo; varying float vBoss; varying float vSpecies;
+varying float vHp; varying float vJob; varying float vKo; varying float vBoss; varying float vSpecies; varying float vFlash; varying float vBuff;
 float h3(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float noise(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y),
@@ -711,13 +713,17 @@ void main(){
     else if (j < 8.5) aura = vec3(0.25, 0.7, 1.0);
     else aura = vec3(1.0, 0.5, 0.72);
     float rimA = pow(1.0 - max(dot(normalize(vN), normalize(vView)), 0.0), 2.0);
-    gl_FragColor.rgb += aura * rimA * (vBoss > 0.5 ? 0.42 : 0.2);
-    if (part >= 8) gl_FragColor.rgb = mix(gl_FragColor.rgb, aura, 0.55);
+    vec3 teamC = vSpecies > 0.5 ? vec3(0.25, 0.55, 1.0) : vec3(1.0, 0.42, 0.12);
+    gl_FragColor.rgb += teamC * rimA * (vBoss > 0.5 ? 0.8 : 0.7);
+    gl_FragColor.rgb += aura * rimA * (vBoss > 0.5 ? 0.35 : 0.16);
+    if (part >= 8) gl_FragColor.rgb = mix(gl_FragColor.rgb, aura, 0.72);
+    if (vBuff > 0.5) gl_FragColor.rgb += vec3(1.0, 0.86, 0.3) * 0.38;
+    if (vFlash > 0.5) gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(1.0), 0.75);
     if (vKo > 0.5) {
       float g = dot(gl_FragColor.rgb, vec3(0.25, 0.5, 0.15));
       gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(g * 0.55, g * 0.62, g * 0.75), 0.78);
     } else {
-      gl_FragColor.rgb = mix(gl_FragColor.rgb, gl_FragColor.rgb * vec3(1.2, 0.38, 0.28), (1.0 - vHp) * 0.8);
+      gl_FragColor.rgb = mix(gl_FragColor.rgb, gl_FragColor.rgb * vec3(1.15, 0.45, 0.32), (1.0 - vHp) * 0.55);
     }
   }
   gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, smoothstep(fogNear, fogFar, vFogDepth));
