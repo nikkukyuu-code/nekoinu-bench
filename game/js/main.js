@@ -1,22 +1,22 @@
 // 猫ベンチ — 3D ねこ注ぎベンチマーク (three.js 描画 + 猫出しからの落下と水中の泳ぎを Web Worker で計算)
 import * as THREE from './vendor/three.module.min.js';
-import { catKind, catFace, catMotion, catPhase, catScale, OPEN_R, OPEN_Y, SKY_PAD, bucketYOf, worldDims, oceanSurface, SWIM_TYPES, swimTypeOf } from './physics-core.js?v=20261209022141';
-import { buildUnderwater, U as WU } from './underwater.js?v=20261209022141';
-import { createQuality, parseForcedTier, TIERS } from './quality.js?v=20261209022141';
-import { createPost } from './post.js?v=20261209022141';
-import { BUILD_TIME } from './version.js?v=20261209022141';
-import { DESIGN_N } from './designs.js?v=20261209022141';
-import { pickShowPose, pruneShowPoses, showPoseName, uiLang, evalShowPose, composeShow, showPoseDef, dbg as poseDbg, SHOW_POSE_N } from './showposes.js?v=20261209022141';
-import { kindInfo, makeFaceAtlas, makeCatGeometry, makeCatMaterial, FACES, MOTIONS, POSES, catPose } from './cats.js?v=20261209022141';
-import { dogInfo, dogKind, dogScale, DOG_N } from './dogs.js?v=20261209022141';
-import { JOBS, FIGHT_MOTIONS, jobOf, motionOf, shouldSpawnBoss, BOSS_SCALE } from './fight.js?v=20261209022141';
-import { createCombatFx } from './combatfx.js?v=20261209022141';
-import * as fx from './fx.js?v=20261209022141';
-import { detectDevice, detectDeviceSync, parseDeviceLine, friendlyDeviceLabel, isMobileLike, deviceClass, canRankMode, RANK_LOCK_MSG } from './device.js?v=20261209022141';
-import * as rank from './rank.js?v=20261209022141';
-import { createBoost, BOOST_FPS } from './boost.js?v=20261209022141';
-import { createBoostFx } from './boostfx.js?v=20261209022141';
-import { createPace, PACE_TARGET, PACE_FLOOR, rateMaxOf } from './pace.js?v=20261209022141';
+import { catKind, catFace, catMotion, catPhase, catScale, OPEN_R, OPEN_Y, SKY_PAD, bucketYOf, worldDims, oceanSurface, SWIM_TYPES, swimTypeOf } from './physics-core.js?v=20261209023436';
+import { buildUnderwater, U as WU } from './underwater.js?v=20261209023436';
+import { createQuality, parseForcedTier, TIERS } from './quality.js?v=20261209023436';
+import { createPost } from './post.js?v=20261209023436';
+import { BUILD_TIME } from './version.js?v=20261209023436';
+import { DESIGN_N } from './designs.js?v=20261209023436';
+import { pickShowPose, pruneShowPoses, showPoseName, uiLang, evalShowPose, composeShow, showPoseDef, dbg as poseDbg, SHOW_POSE_N } from './showposes.js?v=20261209023436';
+import { kindInfo, makeFaceAtlas, makeCatGeometry, makeCatMaterial, FACES, MOTIONS, POSES, catPose } from './cats.js?v=20261209023436';
+import { dogInfo, dogKind, dogScale, DOG_N } from './dogs.js?v=20261209023436';
+import { JOBS, FIGHT_MOTIONS, jobOf, motionOf, shouldSpawnBoss, BOSS_SCALE } from './fight.js?v=20261209023436';
+import { createCombatFx } from './combatfx.js?v=20261209023436';
+import * as fx from './fx.js?v=20261209023436';
+import { detectDevice, detectDeviceSync, parseDeviceLine, friendlyDeviceLabel, isMobileLike, deviceClass, canRankMode, RANK_LOCK_MSG } from './device.js?v=20261209023436';
+import * as rank from './rank.js?v=20261209023436';
+import { createBoost, BOOST_FPS } from './boost.js?v=20261209023436';
+import { createBoostFx } from './boostfx.js?v=20261209023436';
+import { createPace, PACE_TARGET, PACE_FLOOR, rateMaxOf } from './pace.js?v=20261209023436';
 
 const $ = (id) => document.getElementById(id);
 const RUN_SEC = 60;
@@ -68,7 +68,6 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 200);
 const camHold = new THREE.Vector3();
 const lookHold = new THREE.Vector3(0, 7.6, -2.2);
-const focusCam = new THREE.Vector3();
 let lastSpot = null;
 let focusOn = lsGet('nekoinu-focus-v1') !== '0';
 const combatFx = createCombatFx(scene, camera);
@@ -336,7 +335,7 @@ try { setDeviceName(detectDeviceSync()); } catch (_) {}
 detectDevice().then(setDeviceName);
 
 /* ---------- physics worker ---------- */
-const worker = new Worker(new URL('./physics-worker.js?v=20261209022141', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./physics-worker.js?v=20261209023436', import.meta.url), { type: 'module' });
 let physReady = false, physVersion = '';
 function postW(m, tr) { worker.postMessage(m, tr || []); }
 function releaseSnap(m) {
@@ -888,20 +887,17 @@ $('btn-again').addEventListener('click', () => { fx.unlockAudio(); startCountdow
 $('btn-result-title').addEventListener('click', toTitle);
 $('btn-back').addEventListener('click', abortToTitle);
 $('btn-mode').addEventListener('click', () => { if (state === 'run' || state === 'count') abortToTitle(); else toTitle(); });
-function stageCamera(dt) {
+function stageCamera() {
+  if (posePreviewIdx < 0 && camHold.lengthSq() > 1) {
+    camera.position.copy(camHold);
+    camera.lookAt(lookHold);
+  }
   const card = $('focus-card');
   const s = lastSpot;
   const on = focusOn && state === 'run' && s && s.length >= 16;
   if (card) card.hidden = !on;
-  if (!on) {
-    camera.position.lerp(camHold, Math.min(1, dt * 2.4));
-    camera.lookAt(lookHold);
-    return;
-  }
-  const mx = (s[9] + s[12]) * 0.5, my = (s[10] + s[13]) * 0.5, mz = (s[11] + s[14]) * 0.5;
-  focusCam.set(mx, my + 1.45, mz + (s[15] ? 2.45 : 3.35));
-  camera.position.lerp(focusCam, Math.min(1, dt * 1.7));
-  camera.lookAt(mx, my + 0.12, mz);
+  if (combatFx && combatFx.showSpot) combatFx.showSpot(on ? s : null);
+  if (!on) return;
   const nameOf = (id) => ((id & 1) === 0 ? dogInfo(dogKind(id)) : kindInfo(id)).name;
   const ja = JOBS[s[2] | 0] || JOBS[0], jb = JOBS[s[3] | 0] || JOBS[0];
   const a = $('fc-a'), b = $('fc-b');
@@ -1166,9 +1162,7 @@ function loop() {
   catMat.uniforms.uTime.value = now / 1000; catMat.uniforms.uAnimFrom.value = posePreviewIdx >= 0 ? 1e6 : 0;
   if (combatFx) {
     combatFx.update(dt);
-    if (posePreviewIdx < 0 && camHold.lengthSq() > 1) stageCamera(dt);
-    const sv = combatFx.shakeVec();
-    if (posePreviewIdx < 0) { camera.position.x += sv.x; camera.position.y += sv.y; }
+    if (posePreviewIdx < 0 && camHold.lengthSq() > 1) stageCamera();
     const call = combatFx.call();
     const cel = $('squad-call');
     if (cel && cel.textContent !== call) cel.textContent = call;
