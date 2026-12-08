@@ -136,6 +136,11 @@ export function createCombatFx(scene, camera) {
     scene.add(m);
     duelRings.push(m);
   }
+  const spotRing = new THREE.Mesh(ringGeo, mkMat(0xffe14a));
+  spotRing.visible = false; spotRing.frustumCulled = false; spotRing.renderOrder = 4;
+  spotRing.rotation.x = -Math.PI / 2;
+  scene.add(spotRing);
+  let spotMark = null;
   let seenBuf = new Uint8Array(256);
   const proj = new THREE.Vector3();
 
@@ -152,13 +157,12 @@ export function createCombatFx(scene, camera) {
     m.position.set((x + x2) * 0.5, (y + y2) * 0.5 + 0.25, (z + z2) * 0.5);
     m.quaternion.copy(camera.quaternion);
     m.rotateZ(Math.atan2(x2 - x, 0.4) + (boss ? 0.4 : -0.6));
-    const sc = (boss ? 5.5 : 3.4);
-    m.scale.set(sc, sc * 0.42, 1);
+    const sc = (boss ? 2.1 : 1.35);
+    m.scale.set(sc, sc * 0.36, 1);
     m.material.color.setHex(team ? 0x9fd4ff : 0xfff0a0);
-    m.material.opacity = 0.95;
+    m.material.opacity = boss ? 0.5 : 0.38;
     m.visible = true;
     s.life = boss ? 0.48 : 0.32;
-    if (boss) shake = Math.max(shake, 0.28);
     s.max = s.life;
   }
   function shot(x, y, z, x2, y2, z2, kind, boss) {
@@ -170,7 +174,7 @@ export function createCombatFx(scene, camera) {
     m.material.opacity = 1;
     m.position.set(x, y, z);
     m.lookAt(x2, y2, z2);
-    const sc = boss ? 3.2 : 1.7;
+    const sc = boss ? 1.7 : 1.05;
     m.scale.setScalar(sc);
     m.visible = true;
     s.life = boss ? 0.62 : 0.4;
@@ -184,7 +188,7 @@ export function createCombatFx(scene, camera) {
     m.position.set(x, y, z);
     m.material.color.setHex(cols[kind] || 0xffffff);
     m.material.opacity = 1;
-    m.scale.setScalar(boss ? 3.4 : 1.8);
+    m.scale.setScalar(boss ? 1.6 : 1.0);
     m.visible = true;
     s.life = boss ? 0.5 : 0.32;
     s.max = s.life;
@@ -196,7 +200,7 @@ export function createCombatFx(scene, camera) {
     m.position.set(x, y, z);
     if (flat) { m.rotation.set(-Math.PI / 2, 0, 0); } else m.quaternion.copy(camera.quaternion);
     m.material.color.setHex(color);
-    m.material.opacity = 0.9;
+    m.material.opacity = 0.42;
     m.scale.setScalar(1);
     m.visible = true;
     s.life = life; s.max = life; s.grow = grow; s.flat = flat;
@@ -206,7 +210,7 @@ export function createCombatFx(scene, camera) {
     const m = s.m;
     m.position.set(x, y + 0.7, z);
     m.material.color.setHex(color);
-    m.material.opacity = 0.75;
+    m.material.opacity = 0.4;
     m.scale.set(1, 1, 1);
     m.visible = true;
     s.life = 0.5; s.max = 0.5;
@@ -249,6 +253,7 @@ export function createCombatFx(scene, camera) {
       return { x: (Math.random() - 0.5) * shake, y: (Math.random() - 0.5) * shake * 0.6, z: 0 };
     },
     call() { return callLife > 0 ? callText : ''; },
+    showSpot(s) { spotMark = s && s.length >= 15 ? s : null; },
     showNumbers(v) {
       showNum = !!v;
       if (!showNum) for (const s of nums) { s.life = 0; s.el.style.opacity = '0'; }
@@ -291,7 +296,7 @@ export function createCombatFx(scene, camera) {
         else if (type === 7) slash(x, y + 0.1, z, x2, y2 + 0.1, z2, info.boss, 1);
         else if (type === 4) pillar(x2 || x, y, z, 0x7dff9a);
         else if (type === 5) ringAt(x, y, z, 0xffd15a, 0.45, 2.2, 1);
-        else if (type === 6) { ringAt(x, Math.max(0.4, y), z, info.boss ? 0xffe14a : 0xfff6d0, info.boss ? 0.55 : 0.35, info.boss ? 4 : 2.4, 1); if (info.boss || info.crit) shake = Math.max(shake, info.boss ? 0.45 : 0.16); }
+        else if (type === 6) ringAt(x, Math.max(0.4, y), z, info.boss ? 0xffe14a : 0xfff6d0, info.boss ? 0.5 : 0.32, info.boss ? 1.6 : 1.15, 1);
         else if (type === 8) ringAt(x, y, z, info.team ? 0x7eb6ff : 0xffb15a, 0.4, 1.4, 1);
         else if (type === 9) { spark(x, y + 0.4, z, 9, 0); spark(x + 0.2, y + 0.7, z, 9, 0); ringAt(x, y, z, 0xfff2c0, 0.4, 2.2, 1); }
         else if (type === 10) ringAt(x, y, z, info.team ? 0x4aa3ff : 0xff6a2a, 0.7, 2.8, 1);
@@ -338,7 +343,7 @@ export function createCombatFx(scene, camera) {
         s.m.material.opacity = s.life < 0.08 ? s.life / 0.08 : 1;
         if (s.kind === 8 || s.kind === 9) {
           s.m.quaternion.copy(camera.quaternion);
-          s.m.scale.setScalar((s.boss ? 2.2 : 1) * (0.6 + u * 1.8));
+          s.m.scale.setScalar(Math.min(1.5, (s.boss ? 1.15 : 0.8) * (0.55 + u * 0.7)));
         }
         if (s.kind === 3 && s.life > 0 && Math.random() < 0.7) spark(s.m.position.x, s.m.position.y, s.m.position.z, 3, 0);
         if (s.life <= 0) s.m.visible = false;
@@ -347,17 +352,23 @@ export function createCombatFx(scene, camera) {
         if (s.life <= 0) continue;
         s.life -= dt;
         const u = 1 - Math.max(0, s.life / s.max);
-        s.m.scale.setScalar(0.5 + u * s.grow * 2.4);
-        s.m.material.opacity = Math.max(0, s.life / s.max) * 0.9;
+        s.m.scale.setScalar(Math.min(2.05, 0.45 + u * s.grow));
+        s.m.material.opacity = Math.max(0, s.life / s.max) * 0.36;
         if (s.life <= 0) s.m.visible = false;
       }
       for (const s of pills) {
         if (s.life <= 0) continue;
         s.life -= dt;
         s.m.scale.y = 0.5 + (1 - s.life / s.max) * 1.8;
-        s.m.material.opacity = Math.max(0, s.life / s.max) * 0.8;
+        s.m.material.opacity = Math.max(0, s.life / s.max) * 0.4;
         if (s.life <= 0) s.m.visible = false;
       }
+      if (spotMark) {
+        spotRing.visible = true;
+        spotRing.position.set((spotMark[9] + spotMark[12]) * 0.5, (spotMark[10] + spotMark[13]) * 0.5 + 0.04, (spotMark[11] + spotMark[14]) * 0.5);
+        spotRing.scale.setScalar(2.05);
+        spotRing.material.opacity = 0.7;
+      } else spotRing.visible = false;
       for (let i = 0; i < duelRings.length; i++) {
         const m = duelRings[i];
         if (!duelBuf || i >= duelN) { m.visible = false; continue; }
