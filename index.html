@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+<!--nk-autoupdate--><script>
+(function () {
+  var PAGE_LABEL = '2026-12-09 00:50:47';
+  var URL = '/nekoinu-bench/version.json', KEY = 'nkReloadFor:nekoinu-bench-top', EVERY = 0;
+  function safe() { return true; }
+  var busy = false;
+  function check() {
+    if (busy || document.visibilityState === 'hidden' || !safe()) return;
+    busy = true;
+    fetch(URL + '?_=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+      busy = false;
+      var v = d && d.label;
+      if (!v || v === PAGE_LABEL || !safe()) return;
+      try { if (sessionStorage.getItem(KEY) === v) return; sessionStorage.setItem(KEY, v); } catch (e) { return; }
+      var q = location.search.replace(/^\?/, '').split('&').filter(function (s) { return s && s.indexOf('r=') !== 0; }); q.push('r=' + String(v).replace(/[^0-9]/g, '')); location.replace(location.pathname + '?' + q.join('&') + location.hash);
+    }).catch(function () { busy = false; });
+  }
+  window.__nkCheckUpdate = check;
+  function start() { setTimeout(check, 1500); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') check(); });
+})();
+</script><!--/nk-autoupdate-->
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>猫VS犬ベンチ β｜説明</title>
+  <meta name="description" content="猫と犬を注いで水中で戦わせる3Dベンチマーク「猫VS犬ベンチ β」の説明。遊び方、ボス、職業、操作。" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%F0%9F%90%B1%3C/text%3E%3C/svg%3E" />
+  <style>
+    body { margin: 0; font-family: "Hiragino Maru Gothic ProN", "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif; color: #4a2c17; background: linear-gradient(180deg, #fff8ee, #ffe6c7 40%, #e7f3ff); line-height: 1.75; }
+    main { max-width: 760px; margin: 0 auto; padding: max(20px, calc(env(safe-area-inset-top, 0px) + 12px)) 16px 60px; }
+    h1 { font-size: clamp(26px, 6vw, 36px); line-height: 1.15; margin: 0 0 4px; } h1 span { color: #ff8a3d; }
+    .ver { font-size: 12px; opacity: .7; margin: 0 0 12px; }
+    .play { display: block; text-align: center; margin: 18px 0; padding: 16px; font-size: 22px; font-weight: 800; color: #fff; text-decoration: none; border-radius: 999px; background: linear-gradient(90deg, #ff8a3d, #3d8bff); box-shadow: 0 5px 0 #c45a18; }
+    section { background: rgba(255, 255, 255, .86); border-radius: 18px; padding: 12px 18px; margin: 14px 0; border: 2px solid #ffe0bd; }
+    h2 { font-size: 19px; margin: 6px 0; }
+    code, pre { background: #fff3e4; border-radius: 6px; padding: 1px 6px; font-size: 13px; }
+    pre { padding: 10px; overflow: auto; }
+    a.secondary { color: #8a4a1a; font-weight: 800; }
+    .note { background: #fff4e6; border: 2px solid #e0561a; border-radius: 12px; padding: 10px 12px; }
+    footer { margin-top: 28px; text-align: center; font-size: 13px; color: #8a4a1a; }
+    footer a { color: #8a4a1a; font-weight: 800; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>猫<span>VS</span>犬ベンチ β</h1>
+  <p class="ver">バージョン: <span id="ver">2026-12-09 00:50:47</span>（日本時間）</p>
+  <p>猫と犬を<b>注ぎ口</b>から水へ落とし、水中で<b>猫チーム対犬チーム</b>を戦わせる3Dベンチマークです。描画は three.js、泳ぎと戦闘は Web Worker。注ぐ速さは画面がおよそ20fpsを切らないように自動で変わります。ベータ版で、表示は日本語だけです。</p>
+  <p><a class="play" href="./game/">▶ あそぶ</a></p>
+  <p class="note"><strong>オンラインランキングは準備中</strong>です。ベストと図鑑はこの端末の localStorage（キーは <code>nekoinu-</code> で始まります）にだけ保存します。猫ベンチのランキングサーバーには送りません。</p>
+
+  <section>
+    <h2>あそびかた</h2>
+    <ul>
+      <li>PC版かモバイル版を選んでスタート。3・2・1のあと、猫と犬が交互に一匹ずつ注がれます（自動注ぎは最初からON）。</li>
+      <li>注ぎ口はドラッグ / スワイプ。パソコンは ← → または A・D でも左右に動かせます。</li>
+      <li>水に入った猫と犬は泳ぎながら敵を探し、職業ごとの攻撃をします。HPが0になるとノックアウトです。<b>倒れた体は消えません。</b>沈む子と、力なく浮かぶ子がいます。色が灰青になり、顔がバタンキューになります。</li>
+      <li>個体をタップすると、日本語の名前・職業・技が出て、カメラの前まで来ます。</li>
+      <li><b>ブースト</b>は残り30秒からです。そのときのFPSが30以上なら注ぐ速さが倍になり、残り25・20・15・10・5秒でも30fps以上ならさらに倍になります（×2〜×64）。どこかで30fpsを切ると、それ以上は増えません。</li>
+      <li><b>残り20秒を切ると</b>巨大ボスが一体ずつ出ます。猫チームの<b>猫王</b>と、犬チームの<b>犬王</b>です。画面に大きく出て、HPバーが付きます。倒しても体は残ります。ブーストの判定とは別で、両方同時に動きます。</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>スコア</h2>
+    <ul>
+      <li><b>ベンチスコア</b>は60秒で注いだ猫と犬の合計です。20fpsを守れた端末ほど高くなります。自己ベストはPC版とモバイル版で別々に、この端末だけに残ります。</li>
+      <li>結果には、猫を注いだ数、犬を注いだ数、ノックアウト、ボスの残りHP、平均FPS、ブースト倍率、勝敗が出ます。</li>
+      <li>勝敗は撃破数です。相手のボスを倒すと80点足します。同じなら引き分けです。</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>種類・職業・技</h2>
+    <ul>
+      <li>犬は3000種類。犬種25 × 毛色8 × 柄5 × 耳3で、それぞれ日本語の名前と No. があります（例: 柴犬・あか・しま・たれ耳）。</li>
+      <li>猫は猫ベンチと同じ3000デザインです。</li>
+      <li>職業は10種です。魔法使い、戦士、僧侶、盗賊、騎士、弓使い、召喚士、忍者、竜騎士、吟遊詩人。帽子・剣・槍・弓・輪・リボンと、ふちの色が違います。HP・攻撃・射程・回復・回避も違います。</li>
+      <li>戦闘モーションは30種です。泳ぎ、噛みつき、前足打ち、回避、回転、突進、詠唱、ひっかき、尻尾打ち、頭突き、ジャンプ斬り、回転蹴り、魔法弾、回復の光、盾ガード、弓を構える、召喚陣、煙隠れ、竜槍、歌声、潜行、体当たり、回転咬み、波乗り、氷の息、炎の息、雷撃、踊り、背負い、ふんばり。攻撃した瞬間に体が動きます。</li>
+      <li>普通の子のHPは体の色（元気な色から赤、倒れると灰青）で分かります。数値のHPバーはボスだけです。</li>
+      <li>絵は全部プログラムで作ります。外部の画像ファイルは使いません。</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>操作</h2>
+    <ul>
+      <li>注ぎ口を左右に動かす: ドラッグ、または ← → / A D</li>
+      <li>名前を見る・呼ぶ: 猫や犬をタップ</li>
+      <li>自動注ぎ: 画面下のボタン</li>
+      <li>音: スピーカーのボタン</li>
+      <li>タイトルへ戻る: 「戻る」（その回の記録は残りません）</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>フォルダ</h2>
+<pre>/                 この説明ページ
+/version.json     公開バージョン（日本時間・秒まで）
+/game/            ゲーム本体
+  index.html
+  css/style.css
+  js/main.js          進行・描画・ベンチマーク
+  js/physics-worker.js  泳ぎと戦闘の Web Worker
+  js/physics-core.js    シミュレーション（空間ハッシュ）
+  js/cats.js            猫と犬の見た目（1つの InstancedMesh）
+  js/dogs.js            犬3000種
+  js/fight.js           職業10・戦闘モーション30・ボス判定
+  js/boost.js           ブースト（残り30秒から）
+  js/boostfx.js         ブーストの演出
+  js/rank.js            この端末の記録だけ
+/server/            未公開のランキング Worker（nekoinu-ranking。デプロイしない）</pre>
+  </section>
+</main>
+<footer>
+  <a href="https://nikkukyuu-code.github.io/">サイトトップ</a>
+  ·
+  <a href="./game/">ゲーム</a>
+</footer>
+</body>
+</html>
