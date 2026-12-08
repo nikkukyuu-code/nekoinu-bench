@@ -1,22 +1,22 @@
 // 猫ベンチ — 3D ねこ注ぎベンチマーク (three.js 描画 + 猫出しからの落下と水中の泳ぎを Web Worker で計算)
 import * as THREE from './vendor/three.module.min.js';
-import { catKind, catFace, catMotion, catPhase, catScale, OPEN_R, OPEN_Y, SKY_PAD, bucketYOf, worldDims, oceanSurface, SWIM_TYPES, swimTypeOf } from './physics-core.js?v=20261209012909';
-import { buildUnderwater, U as WU } from './underwater.js?v=20261209012909';
-import { createQuality, parseForcedTier, TIERS } from './quality.js?v=20261209012909';
-import { createPost } from './post.js?v=20261209012909';
-import { BUILD_TIME } from './version.js?v=20261209012909';
-import { DESIGN_N } from './designs.js?v=20261209012909';
-import { pickShowPose, pruneShowPoses, showPoseName, uiLang, evalShowPose, composeShow, showPoseDef, dbg as poseDbg, SHOW_POSE_N } from './showposes.js?v=20261209012909';
-import { kindInfo, makeFaceAtlas, makeCatGeometry, makeCatMaterial, FACES, MOTIONS, POSES, catPose } from './cats.js?v=20261209012909';
-import { dogInfo, dogKind, dogScale, DOG_N } from './dogs.js?v=20261209012909';
-import { JOBS, FIGHT_MOTIONS, jobOf, motionOf, shouldSpawnBoss, BOSS_SCALE } from './fight.js?v=20261209012909';
-import { createCombatFx } from './combatfx.js?v=20261209012909';
-import * as fx from './fx.js?v=20261209012909';
-import { detectDevice, detectDeviceSync, parseDeviceLine, friendlyDeviceLabel, isMobileLike, deviceClass, canRankMode, RANK_LOCK_MSG } from './device.js?v=20261209012909';
-import * as rank from './rank.js?v=20261209012909';
-import { createBoost, BOOST_FPS } from './boost.js?v=20261209012909';
-import { createBoostFx } from './boostfx.js?v=20261209012909';
-import { createPace, PACE_TARGET, PACE_FLOOR, rateMaxOf } from './pace.js?v=20261209012909';
+import { catKind, catFace, catMotion, catPhase, catScale, OPEN_R, OPEN_Y, SKY_PAD, bucketYOf, worldDims, oceanSurface, SWIM_TYPES, swimTypeOf } from './physics-core.js?v=20261209014839';
+import { buildUnderwater, U as WU } from './underwater.js?v=20261209014839';
+import { createQuality, parseForcedTier, TIERS } from './quality.js?v=20261209014839';
+import { createPost } from './post.js?v=20261209014839';
+import { BUILD_TIME } from './version.js?v=20261209014839';
+import { DESIGN_N } from './designs.js?v=20261209014839';
+import { pickShowPose, pruneShowPoses, showPoseName, uiLang, evalShowPose, composeShow, showPoseDef, dbg as poseDbg, SHOW_POSE_N } from './showposes.js?v=20261209014839';
+import { kindInfo, makeFaceAtlas, makeCatGeometry, makeCatMaterial, FACES, MOTIONS, POSES, catPose } from './cats.js?v=20261209014839';
+import { dogInfo, dogKind, dogScale, DOG_N } from './dogs.js?v=20261209014839';
+import { JOBS, FIGHT_MOTIONS, jobOf, motionOf, shouldSpawnBoss, BOSS_SCALE } from './fight.js?v=20261209014839';
+import { createCombatFx } from './combatfx.js?v=20261209014839';
+import * as fx from './fx.js?v=20261209014839';
+import { detectDevice, detectDeviceSync, parseDeviceLine, friendlyDeviceLabel, isMobileLike, deviceClass, canRankMode, RANK_LOCK_MSG } from './device.js?v=20261209014839';
+import * as rank from './rank.js?v=20261209014839';
+import { createBoost, BOOST_FPS } from './boost.js?v=20261209014839';
+import { createBoostFx } from './boostfx.js?v=20261209014839';
+import { createPace, PACE_TARGET, PACE_FLOOR, rateMaxOf } from './pace.js?v=20261209014839';
 
 const $ = (id) => document.getElementById(id);
 const RUN_SEC = 60;
@@ -331,7 +331,7 @@ try { setDeviceName(detectDeviceSync()); } catch (_) {}
 detectDevice().then(setDeviceName);
 
 /* ---------- physics worker ---------- */
-const worker = new Worker(new URL('./physics-worker.js?v=20261209012909', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./physics-worker.js?v=20261209014839', import.meta.url), { type: 'module' });
 let physReady = false, physVersion = '';
 function postW(m, tr) { worker.postMessage(m, tr || []); }
 function releaseSnap(m) {
@@ -364,7 +364,8 @@ function writeVital(at, slot, m4) {
     species = b0 & 1;
     const ko = (b0 >> 1) & 1, boss = (b0 >> 2) & 1, atk = (b0 >> 3) & 1, flash = (b0 >> 4) & 1, buff = (b0 >> 5) & 1, ice = (b0 >> 6) & 1;
     job = m4[1] | 0;
-    w = (m4[2] | 0) + ko * 32 + boss * 64 + atk * 128 + flash * 256 + buff * 512 + ice * 1024;
+    const form = (b0 >> 7) & 1;
+    w = (m4[2] | 0) + ko * 32 + boss * 64 + atk * 128 + flash * 256 + buff * 512 + ice * 1024 + form * 2048;
     hp = (m4[3] | 0) / 255;
   }
   at.vital.setXYZW(slot, species, hp, job, w);
@@ -376,8 +377,12 @@ function m4of(meta, k) {
 function isDogMeta(m4, id) { return m4 ? ((m4[0] & 1) === 1) : ((id & 1) === 0); }
 function lookKind(id, m4) { return isDogMeta(m4, id) ? dogInfo(dogKind(id)) : kindInfo(catKind(id)); }
 function unitScale(id, m4, r) {
-  const sc = r * (isDogMeta(m4, id) ? dogScale(id) : catScale(id));
-  return (m4 && ((m4[0] >> 2) & 1)) ? sc * BOSS_SCALE : sc;
+  let sc = r * (isDogMeta(m4, id) ? dogScale(id) : catScale(id));
+  const boss = m4 && ((m4[0] >> 2) & 1);
+  const form = m4 && ((m4[0] >> 7) & 1);
+  if (boss) sc *= BOSS_SCALE * (form ? 1.18 : 1);
+  else if (form) sc *= 1.34;
+  return sc;
 }
 function writeLook(at, slot, id, swim, m4) {
   const k = lookKind(id, m4);
@@ -484,8 +489,21 @@ function applySnap(m) {
   if (m.waterY != null) waterY = m.waterY;
   if (m.stepMs != null) physStepMs = m.stepMs;
   if (m.fight) fight = m.fight;
-  if (m.fx) combatFx.push(m.fx);
+  if (combatFx && combatFx.showNumbers) combatFx.showNumbers(state === 'run' || state === 'count');
+  if (m.fx && combatFx) {
+    if (state === 'run' || state === 'count') combatFx.push(m.fx);
+    else {
+      const kept = [];
+      for (let i = 0; i < m.fx.length; i += 8) {
+        const ty = m.fx[i];
+        if (ty === 16 || ty === 18 || ty === 20) continue;
+        for (let k = 0; k < 8; k++) kept.push(m.fx[i + k]);
+      }
+      if (kept.length) combatFx.push(kept);
+    }
+  }
   if (m.marks) combatFx.syncMarks(m.marks);
+  if (combatFx.syncDuels) combatFx.syncDuels(m.duels);
   if (m.newKinds && state === 'run') {
     for (const kid of m.newKinds) { runKinds.add(kid); if (!dex[kid]) { dex[kid] = 1; dexCount++; dexDirty = true; const now = performance.now(); if (now - newKindToast > 700) { newKindToast = now; toastKind('猫', kindInfo(kid)); } } }
   }

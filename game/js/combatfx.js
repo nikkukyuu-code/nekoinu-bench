@@ -1,5 +1,6 @@
 // 猫VS犬ベンチ — 戦闘の見た目。斬撃・弾・火花・回復・体力バーは使い回し、同時に出す数を上限する。
 import * as THREE from './vendor/three.module.min.js';
+import { skillName } from './skills.js';
 
 const BAR_MAX = 28;
 
@@ -126,7 +127,15 @@ export function createCombatFx(scene, camera) {
     layer.appendChild(el);
     nums.push({ el, life: 0, x: 0, y: 0, z: 0 });
   }
-  let ni = 0, shake = 0, callText = '', callLife = 0;
+  let ni = 0, shake = 0, callText = '', callLife = 0, duelN = 0, duelBuf = null;
+  const duelRings = [];
+  for (let i = 0; i < 12; i++) {
+    const m = new THREE.Mesh(ringGeo, mkMat(0xffe7b0));
+    m.visible = false; m.frustumCulled = false; m.renderOrder = 4;
+    m.rotation.x = -Math.PI / 2;
+    scene.add(m);
+    duelRings.push(m);
+  }
   let seenBuf = new Uint8Array(256);
   const proj = new THREE.Vector3();
 
@@ -203,8 +212,9 @@ export function createCombatFx(scene, camera) {
     s.life = 0.5; s.max = 0.5;
   }
   const STRAT = ['突撃！', '防衛！', '包囲陣！'];
+  let showNum = true;
   function number(x, y, z, text, color, big) {
-    if (z < -16) return;
+    if (!showNum || z < -16) return;
     const s = nums[ni]; ni = (ni + 1) % nums.length;
     s.el.textContent = text;
     s.el.style.color = color;
@@ -227,6 +237,16 @@ export function createCombatFx(scene, camera) {
       return { x: (Math.random() - 0.5) * shake, y: (Math.random() - 0.5) * shake * 0.6, z: 0 };
     },
     call() { return callLife > 0 ? callText : ''; },
+    showNumbers(v) {
+      showNum = !!v;
+      if (!showNum) for (const s of nums) { s.life = 0; s.el.style.opacity = '0'; }
+    },
+    syncDuels(arr) {
+      duelN = 0;
+      if (!arr) return;
+      duelN = Math.min(12, arr.length / 6 | 0);
+      duelBuf = arr;
+    },
     syncMarks(arr) {
       if (!arr || !arr.length) { marks.count = 0; return; }
       const n = Math.min(16, arr.length / 7 | 0);
@@ -264,6 +284,11 @@ export function createCombatFx(scene, camera) {
         else if (type === 9) { spark(x, y + 0.4, z, 9, 0); spark(x + 0.2, y + 0.7, z, 9, 0); ringAt(x, y, z, 0xfff2c0, 0.4, 2.2, 1); }
         else if (type === 10) ringAt(x, y, z, info.team ? 0x4aa3ff : 0xff6a2a, 0.7, 2.8, 1);
         else if (type === 11) spark(x, y, z, 4, 0);
+        else if (type === 20) number(x, y, z, '勝利！', '#ffe14a', true);
+        else if (type === 18) {
+          const name = skillName(arr[o + 4]);
+          if (name) number(x, y + 0.15, z, name, y2 > 0.5 ? '#ffe14a' : (info.team ? '#cfe6ff' : '#ffe0c2'), y2 > 0.5);
+        }
         else if (type === 16) {
           const code = arr[o + 7] | 0;
           if (code >= 400) callText = (code % 10 ? '犬王、出陣！' : '猫王、出陣！');
@@ -316,6 +341,16 @@ export function createCombatFx(scene, camera) {
         s.m.scale.y = 0.5 + (1 - s.life / s.max) * 1.8;
         s.m.material.opacity = Math.max(0, s.life / s.max) * 0.8;
         if (s.life <= 0) s.m.visible = false;
+      }
+      for (let i = 0; i < duelRings.length; i++) {
+        const m = duelRings[i];
+        if (!duelBuf || i >= duelN) { m.visible = false; continue; }
+        const o = i * 6;
+        m.visible = true;
+        m.position.set((duelBuf[o] + duelBuf[o + 3]) * 0.5, (duelBuf[o + 1] + duelBuf[o + 4]) * 0.5, (duelBuf[o + 2] + duelBuf[o + 5]) * 0.5);
+        m.scale.setScalar(2.4 + Math.sin(performance.now() * 0.006 + i) * 0.15);
+        m.material.opacity = 0.55;
+        m.material.color.setHex(i % 2 ? 0xffb15a : 0x8ec4ff);
       }
       shake *= Math.exp(-dt * 5);
       if (callLife > 0) callLife -= dt;

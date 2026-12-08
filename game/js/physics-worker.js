@@ -1,8 +1,8 @@
 // 猫ベンチ — 泳ぎ専用 Web Worker。描画とは別スレッドで、ねこの泳ぎを固定 1/60 秒ステップで計算する。
 // ねこは猫出しの出口から空中に出て水面まで落ちる。出す間隔はメインスレッドが測った描画FPSに合わせて送ってくる。
 // 計算が実時間に遅れそうなときはこちらでも間隔を広げる（動きがスローモーションにならないように）。
-import { createSim, catKind, DT } from './physics-core.js?v=20261209012909';
-import { dogKind } from './dogs.js?v=20261209012909';
+import { createSim, catKind, DT } from './physics-core.js?v=20261209014839';
+import { dogKind } from './dogs.js?v=20261209014839';
 
 const RUN_MS = 60000, SNAP_MS = 16;
 let sim = null, mode = 'idle'; // idle | demo | run | settle
@@ -80,6 +80,7 @@ function snapshot(now, force) {
     fight: sim.fightStats(),
     fx: sim.takeFx(),
     marks: sim.marks ? sim.marks() : null,
+    duels: sim.duels ? sim.duels() : null,
   };
   if (newKinds.length) newKinds = [];
   if (newDogs.length) newDogs = [];

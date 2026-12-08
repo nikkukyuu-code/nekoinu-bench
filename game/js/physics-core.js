@@ -1,5 +1,6 @@
 // 猫VS犬ベンチ — 泳ぎ＋猫対犬の戦闘（Web Worker から使う。Node のテストからも同じものを使う）。
 import { JOBS, FIGHT_MOTIONS, JOB_STYLE, mageElement, BOSS_HP } from './fight.js';
+import { skillsFor, SKILL_N } from './skills.js';
 // ねこは「猫出し」の出口から空中に出て、水面まで速く落ちて入水してから、最後まで魚のように泳ぎ続ける（積もらない・止まらない）。
 // 物理エンジンは使わず、空中の落下と、水中での魚の「泳ぎ方」（進行方向へ向く・なめらかに曲がる・壁や仲間をよける・群れる）を毎ステップ計算する。
 // 約20〜30%のねこは奥行きを往復し、一部はまっすぐカメラへ向かって近づいてから、ガラスの手前で引き返す。
@@ -110,7 +111,8 @@ export function createSim(opt) {
   const cellStart = new Int32Array(ncell + 1), cellCnt = new Int32Array(ncell);
   let cap = 32768, n = 0; // 計測中は消さない。PC最速約300匹/秒×60秒でも足りる初期容量。足りなければ倍々で伸ばす。
   let px, py, pz, yaw, pit, rol, spd, omg, wph, tmr, stv, bsp, dep, age, sed, fwx, fwz, typ, air, sch, order, cellOf, pose, id, wand, wgo, callPh, callT, callKind;
-  let team, hp, hpMax, ko, job, fmot, boss, atkLeft, knockT, kx, ky, kz, flashT, buffT, freezeT, sqOf, slotOf, focus, windT, windJ;
+  let team, hp, hpMax, ko, job, fmot, boss, atkLeft, knockT, kx, ky, kz, flashT, buffT, freezeT, sqOf, slotOf, focus, windT, windJ, skCd, lastSk, windSk, opp, formOn, xformT;
+  let xformFx = 0;
   const alloc = (c, old) => {
     const f = (a) => { const b = new Float32Array(c); if (a) b.set(a.subarray(0, n)); return b; };
     px = f(old && px); py = f(old && py); pz = f(old && pz); yaw = f(old && yaw); pit = f(old && pit); rol = f(old && rol);
@@ -143,6 +145,12 @@ export function createSim(opt) {
     const sl2 = new Uint8Array(c); if (old && slotOf) sl2.set(slotOf.subarray(0, n)); slotOf = sl2;
     const fo = new Int32Array(c); fo.fill(-1); if (old && focus) fo.set(focus.subarray(0, n)); focus = fo;
     const wj = new Int32Array(c); wj.fill(-1); if (old && windJ) wj.set(windJ.subarray(0, n)); windJ = wj;
+    const op = new Int32Array(c); op.fill(-1); if (old && opp) op.set(opp.subarray(0, n)); opp = op;
+    const fo2 = new Uint8Array(c); if (old && formOn) fo2.set(formOn.subarray(0, n)); formOn = fo2;
+    const xt = new Float32Array(c); if (old && xformT) xt.set(xformT.subarray(0, n)); xformT = xt;
+    const scd = new Float32Array(c); if (old && skCd) scd.set(skCd.subarray(0, n)); skCd = scd;
+    const ls = new Uint8Array(c); if (old && lastSk) ls.set(lastSk.subarray(0, n)); lastSk = ls;
+    const ws = new Uint8Array(c); if (old && windSk) ws.set(windSk.subarray(0, n)); windSk = ws;
     const s2 = new Int32Array(c); if (old) s2.set(sch.subarray(0, n)); sch = s2;
     const i2 = new Int32Array(c); if (old) i2.set(id.subarray(0, n)); id = i2;
     order = new Int32Array(c); cellOf = new Int32Array(c);
@@ -272,6 +280,7 @@ export function createSim(opt) {
     callPh[k] = 0; callT[k] = 0; callKind[k] = 0;
     const tm = (nid & 1) === 0 ? 1 : 0; // 偶数IDが犬、奇数が猫。注ぐ速さは1体ずつ（ベンチの匹/秒はそのまま）。
     team[k] = tm;
+    opp[k] = -1; formOn[k] = 0; xformT[k] = 0;
     const jid = h32(nid * 19 + 3) % JOBS.length;
     job[k] = jid;
     const base = JOBS[jid].hp * (0.88 + (h32(nid + 4) % 36) / 100);
@@ -291,6 +300,7 @@ export function createSim(opt) {
   const smooth01 = (x) => { x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); };
   s.step = () => {
     s.steps++;
+    xformFx = 0;
     const dt = DT, t = s.steps * DT;
     const b = s.bucket;
     // 空間ハッシュ（近くの仲間を数えるため）
@@ -336,6 +346,11 @@ export function createSim(opt) {
       }
     }
     for (let k = 0; k < n; k++) {
+      if (xformT[k] > 0) {
+        xformT[k] = Math.max(0, xformT[k] - dt);
+        flashT[k] = Math.max(flashT[k], boss[k] ? 0.22 : 0.12);
+        if (xformT[k] <= 0) formOn[k] = 1;
+      }
       if (flashT[k] > 0) flashT[k] = Math.max(0, flashT[k] - dt);
       if (buffT[k] > 0) buffT[k] = Math.max(0, buffT[k] - dt);
       if (knockT[k] > 0) {
@@ -385,6 +400,7 @@ export function createSim(opt) {
       }
       if (atkLeft[k] > 0) atkLeft[k] = Math.max(0, atkLeft[k] - dt);
       if (freezeT[k] > 0) { freezeT[k] = Math.max(0, freezeT[k] - dt); spd[k] *= 0.25; sp = spd[k]; }
+      if (skCd[k] > 0) skCd[k] = Math.max(0, skCd[k] - dt);
       if (boss[k] && windT[k] > 0) {
         windT[k] -= dt;
         if (windT[k] <= 0 && windJ[k] >= 0) { execBoss(k, windJ[k]); windJ[k] = -1; }
@@ -512,7 +528,16 @@ export function createSim(opt) {
       const yT = yMin + depthT * (yMax - yMin);
       let ddy = (yT - y) * T.kd; dy += ddy > 1.6 ? 1.6 : ddy < -1.6 ? -1.6 : ddy;
       // 戦隊がいれば陣形と標的へ。いないときだけ敵の重心へ寄る。
-      if (!callPh[k] && sqOf[k] >= 0 && sqUsed[sqOf[k]]) {
+      if (!callPh[k] && opp[k] >= 0 && opp[k] < n && !ko[opp[k]] && !boss[k]) {
+      const o = opp[k];
+      const lane = h32(Math.min(id[k], id[o]) * 13 + 5) % 8;
+      const gz = -2.4 - lane * 1.25;
+      const ranged = !!(JOB_STYLE[job[k]] || JOB_STYLE[1]).ranged;
+      const gx = (team[k] ? 1 : -1) * (ranged ? 1.65 : 0.9);
+      dx += (gx - x) * 1.8;
+      dz += (gz - z) * 1.8;
+      sDes = Math.max(sDes, 1.75);
+    } else if (!callPh[k] && sqOf[k] >= 0 && sqUsed[sqOf[k]]) {
         const sid = sqOf[k], slot = slotOf[k] < 5 ? slotOf[k] : 0;
         const own = team[k] ? 1 : -1;
         const fxO = [0.75, 0.4, 0.05, -0.95, -1.25][slot];
@@ -718,6 +743,7 @@ export function createSim(opt) {
     }
     fightPass();
     stepShots(dt);
+    pairUp();
     squadThink();
     updateCentroids();
     s.swimN = n;
@@ -865,19 +891,77 @@ export function createSim(opt) {
           if (sqLeader[sid] === j) sqLeader[sid] = -1;
         }
         emitFx(9, px[j], py[j], pz[j], px[j], py[j] + 0.9, pz[j], packFx(job[j], team[j], boss[j], dealt, 0));
+        const rival = opp[j];
+        if (rival >= 0 && rival < n && opp[rival] === j) {
+          opp[rival] = -1;
+          if (!ko[rival] && !boss[rival]) emitFx(20, px[rival], py[rival] + 1.05, pz[rival], 0, 1, 0, 0);
+        }
+        opp[j] = -1;
       }
     }
     return dealt | 0;
   }
+  function pickSkill(list, k, dist, clustered, hpRatio, allyHurt) {
+    const salt = (s.steps + (id[k] | 0)) % SKILL_N;
+    let best = list[salt], score = -1e9;
+    for (let t = 0; t < 8; t++) {
+      const sk = list[(salt + t * 4) % SKILL_N];
+      let s = rr() * 0.6;
+      if (sk.i !== lastSk[k]) s += 1.6;
+      if (dist <= sk.range) s += 3; else s -= (dist - sk.range) * 2;
+      if (sk.aoe > 0.5 && clustered >= 3) s += 3.5;
+      if (hpRatio < 0.4 && sk.dmg >= 1.3) s += 2;
+      if (allyHurt && sk.heal) s += 6;
+      if (!allyHurt && sk.heal && dist < 99) s -= 2;
+      if (sk.big && clustered >= 2) s += 1.2;
+      if (s > score) { score = s; best = sk; }
+      }
+    return best;
+  }
+  function presentSkill(k, sk, big) {
+    const near = pz[k] > -11 || (sqOf[k] >= 0 && sqLeader[sqOf[k]] === k) || big || boss[k];
+    if (!near) return;
+    emitFx(18, px[k], py[k] + (boss[k] ? 1.3 : 0.7), pz[k], sk.id, big || boss[k] ? 1 : 0, 0, 0);
+  }
+  function castSkill(k, j, sk, clustered) {
+    fmot[k] = sk.motion;
+    atkLeft[k] = 0.26 + sk.hits * 0.1;
+    skCd[k] = sk.cd;
+    lastSk[k] = sk.i;
+    const big = sk.big || boss[k];
+    const dmg = (JOBS[job[k]] || JOBS[1]).atk * sk.dmg * (boss[k] ? 2.4 : 1) * (buffT[k] > 0 ? 1.25 : 1);
+    presentSkill(k, sk, big);
+    if (sk.heal) {
+      const target = j >= 0 && team[j] === team[k] ? j : k;
+      const before = hp[target];
+      hp[target] = Math.min(hpMax[target], hp[target] + dmg * 0.45);
+      const got = Math.max(1, Math.round(hp[target] - before));
+      buffT[target] = Math.max(buffT[target], sk.fx === 13 ? 2.4 : 1);
+      emitFx(sk.fx === 13 ? 5 : 4, px[k], py[k], pz[k], px[target], py[target] + 0.4, pz[target], packFx(job[k], team[k], boss[k], got, sk.elem));
+      return;
+    }
+    if (sk.fx === 5 || sk.fx === 7 || sk.fx === 14 || sk.fx === 15 || sk.fx === 6) {
+      emitFx(sk.fx === 14 || sk.fx === 15 ? 8 : 8, px[k], py[k] - 0.3, pz[k], px[k], py[k] - 0.3, pz[k], packFx(job[k], team[k], big, 0, sk.elem));
+      const kind = sk.fx === 6 ? 5 : sk.elem;
+      launch(k, j, kind, dmg, sk.aoe, sk.elem);
+      if (sk.fx === 7) launch(k, j, kind, dmg * 0.6, sk.aoe * 0.5, sk.elem);
+      if (sk.fx === 15) emitFx(6, px[j], py[j], pz[j], px[j], py[j], pz[j], packFx(job[k], team[k], 1, 0, sk.elem));
+      return;
+    }
+    emitFx(sk.fx === 2 || sk.fx === 4 || sk.fx === 9 ? 6 : 1, px[k], py[k] + 0.2, pz[k], px[j], py[j], pz[j], packFx(job[k], team[k], big, dmg, sk.elem));
+    if (sk.fx === 8) emitFx(7, px[k], py[k], pz[k], px[j], py[j], pz[j], packFx(job[k], team[k], big, dmg, 5));
+    resolveHit(k, j, dmg, sk.aoe, sk.freeze ? 4 : sk.elem);
+    if (sk.hits > 1) resolveHit(k, j, dmg * 0.45, 0, sk.elem);
+    if (sk.knock) { kx[j] += (px[j] - px[k]) * 0.8; ky[j] += sk.fx === 11 ? 2.2 : 0.4; knockT[j] = Math.max(knockT[j], 0.3); }
+    if (sk.pull) { kx[j] -= (px[j] - px[k]) * 0.5; knockT[j] = Math.max(knockT[j], 0.25); }
+    if (sk.stun) freezeT[j] = Math.max(freezeT[j], 0.35);
+    if (sk.burn) flashT[j] = Math.max(flashT[j], 0.25);
+  }
   function execBoss(k, j) {
     if (j < 0 || j >= n || ko[j]) return;
-    const elem = team[k] ? 5 : 0;
-    emitFx(1, px[k], py[k] + 0.6, pz[k], px[j], py[j], pz[j], packFx(job[k], team[k], 1, 80, elem));
-    emitFx(6, px[j], py[j], pz[j], px[j], py[j], pz[j], packFx(job[k], team[k], 1, 0, elem));
-    if (team[k]) {
-      launch(k, j, 3, JOBS[job[k]].atk * 3.2, 1.6, 3);
-      launch(k, j, 5, JOBS[job[k]].atk * 2.2, 0.4, 5);
-    } else resolveHit(k, j, JOBS[job[k]].atk * 3.4, 2.1, 0);
+    const list = skillsFor(0, team[k] & 1);
+    const sk = list[windSk[k] % SKILL_N];
+    castSkill(k, j, sk, 4);
     for (let i = 0; i < n; i += n > 400 ? 3 : 1) {
       if (ko[i] || air[i] || team[i] !== team[k]) continue;
       if ((px[i] - px[k]) ** 2 + (pz[i] - pz[k]) ** 2 < 16) buffT[i] = Math.max(buffT[i], 2.5);
@@ -924,7 +1008,7 @@ export function createSim(opt) {
         }
       }
     }
-    if (aoe > 0.2) {
+    if (aoe > 0.2 && boss[atk]) {
       let extra = 0;
       const rad = boss[atk] ? aoe * 1.8 : aoe;
       const r2 = rad * rad;
@@ -959,6 +1043,69 @@ export function createSim(opt) {
       }
     }
   }
+  function startForm(k) {
+    if (k < 0 || k >= n) return;
+    if ((formOn[k] || xformT[k] > 0) && !boss[k]) return;
+    xformT[k] = boss[k] ? 1.05 : 0.62;
+    const far = !boss[k] && pz[k] < -14;
+    flashT[k] = Math.max(flashT[k], far ? 0.16 : (boss[k] ? 0.55 : 0.3));
+    if (far || xformFx >= 8) return;
+    xformFx++;
+    const elem = team[k] ? 5 : 3;
+    const h = boss[k] ? 2.6 : 1.2;
+    emitFx(4, px[k], py[k], pz[k], px[k], py[k] + h, pz[k], packFx(job[k], team[k], boss[k], 0, elem));
+    emitFx(boss[k] ? 6 : 8, px[k], py[k] + 0.15, pz[k], px[k], py[k] + 0.15, pz[k], packFx(job[k], team[k], boss[k], 0, team[k] ? 2 : 9));
+  }
+  function beginDuel(a, b) {
+    opp[a] = b; opp[b] = a;
+    startForm(a); startForm(b);
+  }
+  function pairUp() {
+    if (n < 2 || (s.steps % 6) !== 3) return;
+    if ((s.steps % 12) === 3) {
+      for (let k = 0; k < n; k++) {
+        const o = opp[k];
+        if (o < 0) continue;
+        if (o >= n || ko[k] || ko[o] || air[o] || boss[k] || boss[o] || team[o] === team[k]) {
+          if (o < n && opp[o] === k) opp[o] = -1;
+          opp[k] = -1;
+        }
+      }
+    }
+    let made = 0;
+    const start = n ? (s.steps * 5) % n : 0;
+    for (let t = 0; t < n && made < 8; t++) {
+      const k = (start + t) % n;
+      if (team[k] !== 0 || ko[k] || air[k] || boss[k] || opp[k] >= 0) continue;
+      if (job[k] === 2 || job[k] === 9) continue;
+      let cx = ((px[k] + ox) * inv) | 0, cy = ((py[k] + oy) * inv) | 0, cz = ((pz[k] + oz) * inv) | 0;
+      if (cx < 0) cx = 0; else if (cx >= nx) cx = nx - 1;
+      if (cy < 0) cy = 0; else if (cy >= ny) cy = ny - 1;
+      if (cz < 0) cz = 0; else if (cz >= nz) cz = nz - 1;
+      let best = -1, bestD = 10;
+      let seen = 0;
+      scan: for (let gz = cz - 2; gz <= cz + 2; gz++) {
+        if (gz < 0 || gz >= nz) continue;
+        for (let gy = cy - 1; gy <= cy + 1; gy++) {
+          if (gy < 0 || gy >= ny) continue;
+          const row = (gz * ny + gy) * nx;
+          for (let gx = cx - 2; gx <= cx + 2; gx++) {
+            if (gx < 0 || gx >= nx) continue;
+            const c = row + gx;
+            for (let q = cellStart[c], e = cellStart[c + 1]; q < e; q++) {
+              const j = order[q];
+              if (j === k || team[j] !== 1 || ko[j] || air[j] || boss[j] || opp[j] >= 0) continue;
+              if (job[j] === 2 || job[j] === 9) continue;
+              if (++seen > 12) break scan;
+              const dx = px[k] - px[j], dz = pz[k] - pz[j], d2 = dx * dx + dz * dz;
+              if (d2 < bestD) { bestD = d2; best = j; }
+            }
+          }
+        }
+      }
+      if (best >= 0 && bestD < 16) { beginDuel(k, best); made++; }
+    }
+  }
   /** 空間ハッシュの自分のセルと隣だけ。数が多いときは攻撃間隔を広げる。倒れた体は消さない。 */
   function fightPass() {
     if (n < 2) return;
@@ -970,6 +1117,36 @@ export function createSim(opt) {
       const style = JOB_STYLE[jid] || JOB_STYLE[1];
       const every = boss[k] ? 12 : (strideN || J.every);
       if (((s.steps + k) % every) !== 0) continue;
+      if (!boss[k] && (jid === 2 || jid === 9)) {
+        const sid = sqOf[k];
+        let target = k;
+        if (sid >= 0 && sqLeader[sid] >= 0 && sqLeader[sid] < n && !ko[sqLeader[sid]]) target = sqLeader[sid];
+        const gain = J.heal || 4;
+        const before = hp[target];
+        hp[target] = Math.min(hpMax[target], hp[target] + gain);
+        buffT[target] = Math.max(buffT[target], jid === 9 ? 2.2 : 1.1);
+        startForm(k);
+        if (pz[k] > -14) {
+          const got = Math.max(0, Math.round(hp[target] - before));
+          emitFx(jid === 9 ? 5 : 4, px[k], py[k], pz[k], px[target], py[target] + 0.4, pz[target], packFx(jid, team[k], 0, got, jid === 9 ? 9 : 8));
+          const list = skillsFor(jid);
+          presentSkill(k, list[(s.steps + id[k]) % SKILL_N], 0);
+        }
+        continue;
+      }
+      if (!boss[k]) {
+        const j = opp[k];
+        if (j < 0 || j >= n || ko[j] || air[j]) continue;
+        const first = id[k] < id[j];
+        const phase = ((s.steps / 18) | 0) & 1;
+        if (first !== (phase === 0)) continue;
+        if (skCd[k] > 0) continue;
+        const dist = Math.hypot(px[k] - px[j], pz[k] - pz[j]);
+        const list = skillsFor(jid);
+        const sk = pickSkill(list, k, dist, 1, hpMax[j] > 0 ? hp[j] / hpMax[j] : 1, false);
+        if (sk && (sk.heal || dist <= sk.range + 0.9)) castSkill(k, j, sk, 1);
+        continue;
+      }
       const mot = FIGHT_MOTIONS[fmot[k] < FIGHT_MOTIONS.length ? fmot[k] : 0];
       const range = boss[k] ? 3.6 : Math.max(style.ranged ? style.speed * 0.28 + 1.5 : (J.range * mot.range), style.ranged ? 2.05 : sepR * 1.15);
       const r2 = range * range;
@@ -1025,26 +1202,23 @@ export function createSim(opt) {
         if (show) emitFx(5, px[k], py[k] + 0.15, pz[k], px[target], py[target] + 0.4, pz[target], packFx(jid, tm, boss[k], 0, 9));
       }
       if (best < 0) continue;
+      if (skCd[k] > 0) continue;
       if (sqOf[k] >= 0 && sqDet[sqOf[k]]) focus[k] = best;
-      let elem = style.kind;
-      if (jid === 0) elem = 3 + mageElement(id[k]);
+      const dist = Math.sqrt(bestD);
+      const hpRatio = hpMax[best] > 0 ? hp[best] / hpMax[best] : 1;
+      const allyHurt = ally >= 0 && hpMax[ally] > 0 && hp[ally] < hpMax[ally] * 0.85;
+      const list = boss[k] ? skillsFor(0, tm) : skillsFor(jid);
+      const sk = pickSkill(list, k, boss[k] ? 1 : dist, seen, hpRatio, allyHurt);
+      if (!sk) continue;
+      if (!boss[k] && dist > sk.range + 0.35 && !sk.heal) continue;
       if (boss[k] && windT[k] <= 0) {
-        windT[k] = 0.7; windJ[k] = best;
-        emitFx(10, px[best], py[best], pz[best], px[best], py[best], pz[best], packFx(jid, tm, 1, 0, elem));
+        windT[k] = sk.big ? 0.7 : 0.45; windJ[k] = best; windSk[k] = sk.i;
+        emitFx(10, px[best], py[best], pz[best], px[best], py[best], pz[best], packFx(jid, tm, 1, 0, sk.elem));
         emitFx(16, px[k], py[k] + 1, pz[k], 0, 0, 0, 400 + tm);
+        presentSkill(k, sk, 1);
         continue;
       }
-      const dmg = J.atk * mot.dmg * (boss[k] ? 2.6 : 1) * (buffT[k] > 0 ? 1.25 : 1) * (0.9 + rr() * 0.25);
-      if (style.ranged || (boss[k] && team[k] === 1)) {
-        const kind = boss[k] && team[k] === 1 ? 5 : elem;
-        if (show) emitFx(8, x, y - 0.35, z, x, y - 0.35, z, packFx(jid, tm, boss[k], 0, kind));
-        launch(k, best, kind, dmg, boss[k] ? 1.4 : style.aoe, kind);
-        if (boss[k] && show) emitFx(1, x, y + 0.4, z, px[best], py[best], pz[best], packFx(jid, tm, 1, dmg, kind));
-      } else {
-        atkLeft[k] = boss[k] ? 0.55 : 0.34;
-        if (show) emitFx(1, x, y + 0.15, z, px[best], py[best], pz[best], packFx(jid, tm, boss[k], dmg, elem));
-        resolveHit(k, best, dmg, boss[k] ? 1.3 : 0, elem);
-      }
+      castSkill(k, best, sk, seen);
     }
   }
   function updateCentroids() {
@@ -1085,6 +1259,7 @@ export function createSim(opt) {
       wand[k] = 0;
       wgo[k] = 0;
       if (t === 0) s.bossCatI = k; else s.bossDogI = k;
+      startForm(k);
     }
     return true;
   };
@@ -1098,6 +1273,7 @@ export function createSim(opt) {
       if (flashT[k] > 0.02) f |= 16;
       if (buffT[k] > 0.02) f |= 32;
       if (freezeT[k] > 0.02) f |= 64;
+      if (formOn[k]) f |= 128;
       dst[o] = f;
       dst[o + 1] = job[k];
       dst[o + 2] = fmot[k];
@@ -1124,6 +1300,16 @@ export function createSim(opt) {
     };
   };
   s.takeFx = () => { const o = fx; fx = []; return o.length ? o : null; };
+  s.duels = () => {
+    const out = [];
+    for (let k = 0; k < n && out.length < 72; k++) {
+      const o = opp[k];
+      if (o <= k || o >= n || ko[k] || ko[o]) continue;
+      if (pz[k] < -15 && pz[o] < -15) continue;
+      out.push(px[k], py[k], pz[k], px[o], py[o], pz[o]);
+    }
+    return out.length ? out : null;
+  };
   s.marks = () => {
     const out = [];
     for (let i = 0; i < SQ; i++) {
