@@ -279,11 +279,7 @@ html[data-nk-lang]:not([data-nk-lang="ja"]) .rank-hint, html[data-nk-lang]:not([
 @keyframes bstHue { to { filter: hue-rotate(360deg); } }
 .bst-emo { position: absolute; bottom: -40px; opacity: 0; animation: bstEmo 1.6s ease-out forwards; }
 @keyframes bstEmo { 0% { transform: translateY(0) rotate(0); opacity: 0; } 12% { opacity: 1; } 100% { transform: translateY(-110vh) rotate(40deg); opacity: .9; } }
-body.bst-shake-1 #c { animation: bstSh1 .4s linear; }
-body.bst-shake-2 #c { animation: bstSh2 .45s linear; }
-body.bst-shake-3 #c { animation: bstSh3 .5s linear; }
-body.bst-shake-4 #c { animation: bstSh4 .6s linear; }
-body.bst-shake-5 #c { animation: bstSh5 .65s linear; }
+body.bst-shake-1 #c, body.bst-shake-2 #c, body.bst-shake-3 #c, body.bst-shake-4 #c, body.bst-shake-5 #c, body.bst-shake-6 #c { animation: none; }
 @keyframes bstSh5 { 0%, 100% { transform: translateZ(0); } 10% { transform: translate3d(-19px, 10px, 0) rotate(-.9deg); } 22% { transform: translate3d(19px, -10px, 0) rotate(.9deg); } 34% { transform: translate3d(-17px, -9px, 0) rotate(-.7deg); } 46% { transform: translate3d(16px, 10px, 0) rotate(.7deg); } 62% { transform: translate3d(-11px, 6px, 0) rotate(-.4deg); } 80% { transform: translate3d(7px, -4px, 0); } }
 @keyframes bstSh1 { 0%, 100% { transform: translateZ(0); } 25% { transform: translate3d(-3px, 2px, 0); } 50% { transform: translate3d(3px, -2px, 0); } 75% { transform: translate3d(-2px, -1px, 0); } }
 @keyframes bstSh2 { 0%, 100% { transform: translateZ(0); } 20% { transform: translate3d(-6px, 4px, 0); } 40% { transform: translate3d(6px, -4px, 0); } 60% { transform: translate3d(-5px, -3px, 0); } 80% { transform: translate3d(4px, 3px, 0); } }
@@ -336,7 +332,6 @@ body.bst-shake-5 #c { animation: bstSh5 .65s linear; }
 .bst-rays.lv6 { background: repeating-conic-gradient(rgba(255, 120, 220, .42) 0deg 7deg, rgba(120, 220, 255, .30) 7deg 12deg, rgba(255, 255, 255, 0) 12deg 20deg); animation-duration: 4s, 2.3s; }
 @keyframes bstRays { to { transform: rotate(360deg); } }
 @keyframes bstRaysIn { 0% { opacity: 0; } 15% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; } }
-body.bst-shake-6 #c { animation: bstSh6 .7s linear; }
 
 /* 猫VS犬 — 内訳・ボスHP・勝敗 */
 .hud-split { display: flex; gap: 8px; font-size: 13px; font-weight: 800; margin-top: 2px; }

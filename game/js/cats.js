@@ -1,9 +1,9 @@
 // 猫ベンチ — 1000 kinds of cats, 48 facial expressions, 30 land + 18 swim motions, 30 cute static poses (vertex shader).
 // Everything is drawn by ONE InstancedMesh + ONE ShaderMaterial so thousands of cats stay cheap.
 import * as THREE from './vendor/three.module.min.js';
-import { NOISE_GLSL, WATERFOG_GLSL, CAUSTIC_GLSL } from './waterlib.js?v=20261209023436';
-import { COAT_GLSL } from './coat.js?v=20261209023436';
-import { designs, DESIGN_N } from './designs.js?v=20261209023436';
+import { NOISE_GLSL, WATERFOG_GLSL, CAUSTIC_GLSL } from './waterlib.js?v=20261209024115';
+import { COAT_GLSL } from './coat.js?v=20261209024115';
+import { designs, DESIGN_N } from './designs.js?v=20261209024115';
 
 export const COLORS = [
   ['しろ', 0xf6f1ea], ['くろ', 0x2b2627], ['ちゃトラ', 0xe8963f], ['はいいろ', 0x9a9a9e], ['クリーム', 0xf2d6a2],
@@ -726,7 +726,7 @@ void main(){
     else aura = vec3(1.0, 0.5, 0.72);
     float rimA = pow(1.0 - max(dot(normalize(vN), normalize(vView)), 0.0), 2.0);
     vec3 teamC = vSpecies > 0.5 ? vec3(0.25, 0.55, 1.0) : vec3(1.0, 0.42, 0.12);
-    gl_FragColor.rgb += teamC * rimA * (vBoss > 0.5 ? 0.8 : 0.7);
+    gl_FragColor.rgb += teamC * rimA * (vBoss > 0.5 ? 1.45 : 1.25);
     gl_FragColor.rgb += aura * rimA * (vBoss > 0.5 ? 0.35 : 0.16);
     if (vForm > 0.5) gl_FragColor.rgb += aura * (vBoss > 0.5 ? 0.42 : 0.22);
     if (part >= 8) gl_FragColor.rgb = mix(gl_FragColor.rgb, aura, 0.72);

@@ -1,22 +1,22 @@
 // 猫ベンチ — 3D ねこ注ぎベンチマーク (three.js 描画 + 猫出しからの落下と水中の泳ぎを Web Worker で計算)
 import * as THREE from './vendor/three.module.min.js';
-import { catKind, catFace, catMotion, catPhase, catScale, OPEN_R, OPEN_Y, SKY_PAD, bucketYOf, worldDims, oceanSurface, SWIM_TYPES, swimTypeOf } from './physics-core.js?v=20261209023436';
-import { buildUnderwater, U as WU } from './underwater.js?v=20261209023436';
-import { createQuality, parseForcedTier, TIERS } from './quality.js?v=20261209023436';
-import { createPost } from './post.js?v=20261209023436';
-import { BUILD_TIME } from './version.js?v=20261209023436';
-import { DESIGN_N } from './designs.js?v=20261209023436';
-import { pickShowPose, pruneShowPoses, showPoseName, uiLang, evalShowPose, composeShow, showPoseDef, dbg as poseDbg, SHOW_POSE_N } from './showposes.js?v=20261209023436';
-import { kindInfo, makeFaceAtlas, makeCatGeometry, makeCatMaterial, FACES, MOTIONS, POSES, catPose } from './cats.js?v=20261209023436';
-import { dogInfo, dogKind, dogScale, DOG_N } from './dogs.js?v=20261209023436';
-import { JOBS, FIGHT_MOTIONS, jobOf, motionOf, shouldSpawnBoss, BOSS_SCALE } from './fight.js?v=20261209023436';
-import { createCombatFx } from './combatfx.js?v=20261209023436';
-import * as fx from './fx.js?v=20261209023436';
-import { detectDevice, detectDeviceSync, parseDeviceLine, friendlyDeviceLabel, isMobileLike, deviceClass, canRankMode, RANK_LOCK_MSG } from './device.js?v=20261209023436';
-import * as rank from './rank.js?v=20261209023436';
-import { createBoost, BOOST_FPS } from './boost.js?v=20261209023436';
-import { createBoostFx } from './boostfx.js?v=20261209023436';
-import { createPace, PACE_TARGET, PACE_FLOOR, rateMaxOf } from './pace.js?v=20261209023436';
+import { catKind, catFace, catMotion, catPhase, catScale, OPEN_R, OPEN_Y, SKY_PAD, bucketYOf, worldDims, oceanSurface, SWIM_TYPES, swimTypeOf } from './physics-core.js?v=20261209024115';
+import { buildUnderwater, U as WU } from './underwater.js?v=20261209024115';
+import { createQuality, parseForcedTier, TIERS } from './quality.js?v=20261209024115';
+import { createPost } from './post.js?v=20261209024115';
+import { BUILD_TIME } from './version.js?v=20261209024115';
+import { DESIGN_N } from './designs.js?v=20261209024115';
+import { pickShowPose, pruneShowPoses, showPoseName, uiLang, evalShowPose, composeShow, showPoseDef, dbg as poseDbg, SHOW_POSE_N } from './showposes.js?v=20261209024115';
+import { kindInfo, makeFaceAtlas, makeCatGeometry, makeCatMaterial, FACES, MOTIONS, POSES, catPose } from './cats.js?v=20261209024115';
+import { dogInfo, dogKind, dogScale, DOG_N } from './dogs.js?v=20261209024115';
+import { JOBS, FIGHT_MOTIONS, jobOf, motionOf, shouldSpawnBoss, BOSS_SCALE } from './fight.js?v=20261209024115';
+import { createCombatFx } from './combatfx.js?v=20261209024115';
+import * as fx from './fx.js?v=20261209024115';
+import { detectDevice, detectDeviceSync, parseDeviceLine, friendlyDeviceLabel, isMobileLike, deviceClass, canRankMode, RANK_LOCK_MSG } from './device.js?v=20261209024115';
+import * as rank from './rank.js?v=20261209024115';
+import { createBoost, BOOST_FPS } from './boost.js?v=20261209024115';
+import { createBoostFx } from './boostfx.js?v=20261209024115';
+import { createPace, PACE_TARGET, PACE_FLOOR, rateMaxOf } from './pace.js?v=20261209024115';
 
 const $ = (id) => document.getElementById(id);
 const RUN_SEC = 60;
@@ -259,6 +259,15 @@ function updateWater(dt, now) { if (aq) aq.update(now, dt); }
 
 /* ---------- camera fit ---------- */
 let resScale = 1, lastResTune = 0, lastPr = 1, noResTune = false;
+let camLocked = false, lockFov = 38, lockNear = 0.1, lockFar = 200;
+function restoreCam() {
+  camera.position.copy(camHold);
+  camera.fov = lockFov;
+  camera.near = lockNear;
+  camera.far = lockFar;
+  camera.lookAt(lookHold);
+  camera.updateProjectionMatrix();
+}
 function resize() {
   const w = innerWidth, h = innerHeight;
   const budget = Math.min(M.pixBudget || 1.6e6, 1e9, qcfg.budget[QK]);
@@ -273,18 +282,27 @@ function resize() {
   renderer.setPixelRatio(pr);
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
-  // アングルは 00:01:34（c295765）と同じ（少し上から見下ろす。hz は当時の 2.0）。
-  // 猫出しは水面ギリギリなので、画面は猫出しのすぐ上から泳ぐ中央をアップで切る（水底は切れてもよい）。
-  // PC は以前の距離の約 1.75 倍のアップ。モバイルは横幅（猫出しの移動範囲）を収め、余った縦は下に回す。
-  const top = bucketYOf(M.H) + SKY_PAD, viewH = 9.35, halfW = M.hx + 0.3;
-  const vt = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-  const dist = Math.max((viewH / 2) / vt, halfW / (vt * camera.aspect) + M.hz) * 0.84;
-  // 横長は猫出しを画面上部へ。縦長は左右のHUDのあいだに猫出しが収まるよう、上に余白を残す。
-  const head = camera.aspect >= 1 ? 0.90 : 0.74;
-  const lookY = top - head * dist * vt;
-  camera.position.set(0, lookY + dist * 0.04, dist); camera.lookAt(0, lookY - 0.35, -2.2); camera.updateProjectionMatrix();
-  lookHold.set(0, lookY - 0.35, -2.2);
-  camHold.copy(camera.position);
+  // 開いたときの見下ろしを、試合が終わるまで動かさない。縦横が変わっても位置と向きは戻す。
+  let lookY = lookHold.y;
+  if (!camLocked && w >= 2 && h >= 2) {
+    const top = bucketYOf(M.H) + SKY_PAD, viewH = 9.35, halfW = M.hx + 0.3;
+    const vt = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    const dist = Math.max((viewH / 2) / vt, halfW / (vt * camera.aspect) + M.hz) * 0.84;
+    const head = camera.aspect >= 1 ? 0.90 : 0.74;
+    lookY = top - head * dist * vt;
+    camera.position.set(0, lookY + dist * 0.04, dist);
+    camera.lookAt(0, lookY - 0.35, -2.2);
+    lookHold.set(0, lookY - 0.35, -2.2);
+    camHold.copy(camera.position);
+    lockFov = camera.fov; lockNear = camera.near; lockFar = camera.far;
+    camLocked = true;
+  } else if (camLocked) {
+    camera.position.copy(camHold);
+    camera.fov = lockFov; camera.near = lockNear; camera.far = lockFar;
+    camera.lookAt(lookHold);
+    lookY = lookHold.y;
+  }
+  camera.updateProjectionMatrix();
   postW({ t: 'view', camX: camera.position.x, camY: camera.position.y, camZ: camera.position.z, lookY });
   const zFog0 = (M.zNear ?? 3) + ((M.zFar ?? -52) - (M.zNear ?? 3)) * 0.18;
   const zFog1 = (M.zFar ?? -52) + 1;
@@ -335,7 +353,7 @@ try { setDeviceName(detectDeviceSync()); } catch (_) {}
 detectDevice().then(setDeviceName);
 
 /* ---------- physics worker ---------- */
-const worker = new Worker(new URL('./physics-worker.js?v=20261209023436', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./physics-worker.js?v=20261209024115', import.meta.url), { type: 'module' });
 let physReady = false, physVersion = '';
 function postW(m, tr) { worker.postMessage(m, tr || []); }
 function releaseSnap(m) {
@@ -454,20 +472,7 @@ function applyPosePreview() {
 }
 
 function framePoseCamera() {
-  const pi = posePreviewIdx;
-  camera.near = 0.08; camera.far = 40; camera.fov = 32;
-  const flip = (pi === 3);
-  const tailish = (pi === 4 || pi === 14 || pi === 26);
-  const lie = (pi === 2 || pi === 7 || pi === 11 || pi === 20 || pi === 21);
-  const lean = (pi === 19 || pi === 25);
-  const arms = (pi === 1 || pi === 17);
-  if (flip) { camera.position.set(2.4, 2.35, 3.8); camera.lookAt(0, 0.4, 0); }
-  else if (tailish) { camera.position.set(2.7, 1.7, 3.9); camera.lookAt(0.2, 0.6, 0); }
-  else if (lean) { camera.position.set(3.2, 1.4, 3.2); camera.lookAt(0, 0.55, 0); }
-  else if (lie) { camera.position.set(3.0, 1.85, 3.6); camera.lookAt(0, 0.28, 0); }
-  else if (arms) { camera.position.set(3.15, 1.85, 4.15); camera.lookAt(0, 0.85, 0); }
-  else { camera.position.set(3.0, 1.6, 3.8); camera.lookAt(0, 0.55, 0); }
-  camera.updateProjectionMatrix();
+  if (camLocked) restoreCam();
 }
 function posePreview(pi) {
   posePreviewIdx = ((pi | 0) % POSES.length + POSES.length) % POSES.length;
