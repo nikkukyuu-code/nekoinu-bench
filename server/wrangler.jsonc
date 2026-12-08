@@ -1,0 +1,15 @@
+{
+  // 猫VS犬ベンチ β 用。デプロイしない。
+  // 猫ベンチの neko-bench-ranking / stb-ranking には絶対に向けない。
+  "name": "nekoinu-ranking",
+  "main": "worker.js",
+  "compatibility_date": "2026-10-01",
+  "workers_dev": false,
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "nekoinu-ranking",
+      "database_id": "00000000-0000-0000-0000-000000000000"
+    }
+  ]
+}
