@@ -1,9 +1,9 @@
 // 猫ベンチ — 1000 kinds of cats, 48 facial expressions, 30 land + 18 swim motions, 30 cute static poses (vertex shader).
 // Everything is drawn by ONE InstancedMesh + ONE ShaderMaterial so thousands of cats stay cheap.
 import * as THREE from './vendor/three.module.min.js';
-import { NOISE_GLSL, WATERFOG_GLSL, CAUSTIC_GLSL } from './waterlib.js?v=20261209014839';
-import { COAT_GLSL } from './coat.js?v=20261209014839';
-import { designs, DESIGN_N } from './designs.js?v=20261209014839';
+import { NOISE_GLSL, WATERFOG_GLSL, CAUSTIC_GLSL } from './waterlib.js?v=20261209022141';
+import { COAT_GLSL } from './coat.js?v=20261209022141';
+import { designs, DESIGN_N } from './designs.js?v=20261209022141';
 
 export const COLORS = [
   ['しろ', 0xf6f1ea], ['くろ', 0x2b2627], ['ちゃトラ', 0xe8963f], ['はいいろ', 0x9a9a9e], ['クリーム', 0xf2d6a2],
@@ -734,13 +734,17 @@ void main(){
     if (vIce > 0.5) gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.65, 0.88, 1.0), 0.55);
     if (vFlash > 0.5) gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(1.0), 0.75);
     if (vKo > 0.5) {
-      float g = dot(gl_FragColor.rgb, vec3(0.25, 0.5, 0.15));
-      gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(g * 0.55, g * 0.62, g * 0.75), 0.78);
+      float g = dot(gl_FragColor.rgb, vec3(0.30, 0.45, 0.25));
+      gl_FragColor.rgb = vec3(g * 0.62, g * 0.7, g * 0.78);
     } else {
       gl_FragColor.rgb = mix(gl_FragColor.rgb, gl_FragColor.rgb * vec3(1.15, 0.45, 0.32), (1.0 - vHp) * 0.55);
     }
   }
   gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, smoothstep(fogNear, fogFar, vFogDepth));
+  if (vKo > 0.5) {
+    float hsh = fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453);
+    if (hsh > 0.42) discard;
+  }
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;

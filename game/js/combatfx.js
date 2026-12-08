@@ -214,13 +214,25 @@ export function createCombatFx(scene, camera) {
   const STRAT = ['突撃！', '防衛！', '包囲陣！'];
   let showNum = true;
   function number(x, y, z, text, color, big) {
-    if (!showNum || z < -16) return;
+    if (!showNum || z < -8.2) return;
+    let yy = y + 0.35;
+    for (let tries = 0; tries < 5; tries++) {
+      let hit = false;
+      for (const o of nums) {
+        if (o.life <= 0.08) continue;
+        if (Math.abs(o.x - x) < 0.55 && Math.abs(o.z - z) < 0.7 && Math.abs(o.y - yy) < 0.34) {
+          if (o.el.textContent === text) return;
+          yy += 0.4; hit = true; break;
+        }
+      }
+      if (!hit) break;
+    }
     const s = nums[ni]; ni = (ni + 1) % nums.length;
     s.el.textContent = text;
     s.el.style.color = color;
-    s.el.style.fontSize = big ? '32px' : '18px';
-    s.life = 0.7;
-    s.x = x; s.y = y + 0.35; s.z = z;
+    s.el.style.fontSize = big ? '28px' : '16px';
+    s.life = 0.85;
+    s.x = x; s.y = yy; s.z = z;
   }
 
   const api = {
@@ -284,6 +296,10 @@ export function createCombatFx(scene, camera) {
         else if (type === 9) { spark(x, y + 0.4, z, 9, 0); spark(x + 0.2, y + 0.7, z, 9, 0); ringAt(x, y, z, 0xfff2c0, 0.4, 2.2, 1); }
         else if (type === 10) ringAt(x, y, z, info.team ? 0x4aa3ff : 0xff6a2a, 0.7, 2.8, 1);
         else if (type === 11) spark(x, y, z, 4, 0);
+        else if (type === 22) {
+          const code = arr[o + 4];
+          number(x, y, z, code > 2.5 ? '反撃' : code > 1.5 ? '受け' : '回避', '#f4fbff', false);
+        }
         else if (type === 20) number(x, y, z, '勝利！', '#ffe14a', true);
         else if (type === 18) {
           const name = skillName(arr[o + 4]);
