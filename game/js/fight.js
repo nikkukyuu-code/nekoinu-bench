@@ -26,6 +26,26 @@ export const JOBS = [
 export const JOB_N = JOBS.length;
 
 /**
+ * 見た目と役割。kind: 0斬撃 1突き 2槍 3火球 4氷 5雷 6矢 7召喚 8回復 9歌。
+ * ranged は後ろ、melee は中央の前線。
+ */
+export const JOB_STYLE = [
+  { role: 'magic', kind: 3, ranged: 1, aoe: 0.85, speed: 6.2 },
+  { role: 'slash', kind: 0, ranged: 0, aoe: 0, speed: 0 },
+  { role: 'heal', kind: 8, ranged: 0, aoe: 0, speed: 0 },
+  { role: 'stab', kind: 1, ranged: 0, aoe: 0, speed: 0 },
+  { role: 'slash', kind: 0, ranged: 0, aoe: 0, speed: 0 },
+  { role: 'arrow', kind: 6, ranged: 1, aoe: 0, speed: 9.0 },
+  { role: 'summon', kind: 7, ranged: 1, aoe: 1.15, speed: 5.0 },
+  { role: 'stab', kind: 1, ranged: 0, aoe: 0, speed: 0 },
+  { role: 'spear', kind: 2, ranged: 0, aoe: 0, speed: 0 },
+  { role: 'song', kind: 9, ranged: 1, aoe: 0, speed: 5.5 },
+];
+export function mageElement(id) {
+  return h32((id | 0) * 41 + 3) % 3;
+}
+
+/**
  * 戦闘で使う30モーション。dmg/range は職業ステータスへの倍率。dodge は追加回避。
  * シェーダーの戦闘モーション番号（0..29）と一致する。
  */

@@ -5,7 +5,7 @@
 <!--nk-autoupdate--><script>
 /* 自動更新: 新しい版が公開されたら、安全なとき（タイトル画面など・試合中でない）だけ自動で読み込み直す。記録(localStorage)には触れない。 */
 (function () {
-  var PAGE_LABEL = '2026-12-09 00:50:47';
+  var PAGE_LABEL = '2026-12-09 01:17:21';
   var URL = '/nekoinu-bench/version.json', KEY = 'nkReloadFor:nekoinu-bench', EVERY = 60;
   function safe() { try { return !!(document.querySelector('#screen-title.active, #screen-ranking.active') && !(document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName))); } catch (e) { return false; } }
   var busy = false;
@@ -33,7 +33,7 @@
   <title>猫VS犬ベンチ β｜猫と犬の水中バトル</title>
   <meta name="description" content="猫と犬を注いで水中で戦わせる3Dベンチマーク。20fpsを守って注ぐ速さを競い、残り20秒で巨大ボスが出現します。" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%F0%9F%90%B1%3C/text%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="css/style.css?v=20261209005047" />
+  <link rel="stylesheet" href="css/style.css?v=20261209011721" />
 
 </head>
 <body>
@@ -47,7 +47,7 @@
       <h1><span class="nk-name">猫<span>VS</span>犬</span></h1>
       <p class="ver" id="ver"></p>
       </div>
-      <p class="lead">60秒、猫と犬を注ぐ！ 水に入ると猫チームと犬チームで戦います。倒れた子も沈むか浮いて残ります。犬は<b>3000種類</b>、職業10、戦闘モーション30。図鑑 <b id="dex-title">猫0/3000・犬0/3000</b></p>
+      <p class="lead">左の猫出しと右の犬出しから注ぐ！ 中央で職業ごとに剣・魔法・矢・回復で戦います。頭上と画面に体力。倒れた子は残ります。図鑑 <b id="dex-title">猫0/3000・犬0/3000</b></p>
       <p class="fps-rule" id="fps-rule">20fpsを切らない範囲で、できるだけ速く注ぎます（最速：PC 約300匹/秒、モバイル 約75匹/秒）</p>
       <p class="boost-rule" id="boost-rule">🔥 ブーストは残り30秒から（30fps以上で5秒ごとに倍）。残り20秒を切ると巨大ボス、猫王と犬王が出現！</p>
       <div class="modes">
@@ -61,7 +61,7 @@
       <button type="button" id="btn-ranking" class="sub-btn">🏆 ランキング</button>
       </div>
       <p class="device">この端末: <b id="device-name">判定中…</b></p>
-      <p class="howto">注ぎ口はドラッグ（PCは ←→ / A・D）で左右に動かせます。猫や犬をタップすると名前・職業・技が出て、こっちに来ます</p>
+      <p class="howto">左が猫出し、右が犬出し。ドラッグ（←→ / A・D）で少し寄せられます。剣・魔法・矢・回復は見た目で分かり、頭上に体力が出ます</p>
       <nav class="title-links" aria-label="その他のリンク">
         <a class="btn-transfer" id="btn-transfer" href="/transfer/?from=/nekoinu-bench/game/" title="機種変更・データ移行">引き継ぎ</a>
         <a href="https://nikkukyuu-code.github.io/" title="トップページに戻る">トップ</a>
@@ -81,6 +81,10 @@
       <div class="hud-count"><span class="hud-count-l">ベンチ（総数）</span><b id="hud-count">0</b><span>匹</span></div>
       <div class="hud-split"><span class="team-cat">猫 <b id="hud-cats">0</b></span><span class="team-dog">犬 <b id="hud-dogs">0</b></span></div>
       <div class="hud-ko">KO 猫<b id="hud-koc">0</b> / 犬<b id="hud-kod">0</b></div>
+      <div class="team-hp" aria-label="チーム体力">
+        <div class="th"><span>猫軍</span><div class="th-track cat"><i id="th-cat"></i></div></div>
+        <div class="th"><span>犬軍</span><div class="th-track dog"><i id="th-dog"></i></div></div>
+      </div>
       <div class="hud-kinds"><span>図鑑</span> <b id="hud-kinds">猫0/3000 犬0/3000</b> <small id="hud-run-kinds">今回 猫0 犬0</small></div>
     </div>
     <div class="hud-r panel">
@@ -175,7 +179,7 @@
     </div>
   </div>
 
-  <script type="module" src="js/main.js?v=20261209005047"></script>
+  <script type="module" src="js/main.js?v=20261209011721"></script>
 
 <script>
 /* 共有ボタン: navigator.share → fallback copy + toast (X / LINE) */

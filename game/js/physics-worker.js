@@ -1,8 +1,8 @@
 // 猫ベンチ — 泳ぎ専用 Web Worker。描画とは別スレッドで、ねこの泳ぎを固定 1/60 秒ステップで計算する。
 // ねこは猫出しの出口から空中に出て水面まで落ちる。出す間隔はメインスレッドが測った描画FPSに合わせて送ってくる。
 // 計算が実時間に遅れそうなときはこちらでも間隔を広げる（動きがスローモーションにならないように）。
-import { createSim, catKind, DT } from './physics-core.js?v=20261209005047';
-import { dogKind } from './dogs.js?v=20261209005047';
+import { createSim, catKind, DT } from './physics-core.js?v=20261209011721';
+import { dogKind } from './dogs.js?v=20261209011721';
 
 const RUN_MS = 60000, SNAP_MS = 16;
 let sim = null, mode = 'idle'; // idle | demo | run | settle
@@ -78,6 +78,7 @@ function snapshot(now, force) {
     splashes,
     shows: sim.collectShows(),
     fight: sim.fightStats(),
+    fx: sim.takeFx(),
   };
   if (newKinds.length) newKinds = [];
   if (newDogs.length) newDogs = [];
@@ -95,7 +96,15 @@ function reset(opt) {
 onmessage = (e) => {
   const m = e.data;
   if (m.t === 'buf') { bufPose = m.pose; if (m.meta) bufMeta = m.meta; haveBuf = true; return; }
-  if (m.t === 'bucket') { if (sim) { const b = sim.bucket; b.x = m.x; b.y = m.y; b.rot = m.rot; b.vel = m.vel; } return; }
+  if (m.t === 'bucket') {
+    if (sim) {
+      const y = m.y, catX = Number.isFinite(m.catX) ? m.catX : m.x, dogX = Number.isFinite(m.dogX) ? m.dogX : (Number.isFinite(catX) ? -catX : sim.dogBucket.x);
+      if (sim.catBucket) { sim.catBucket.x = catX; sim.catBucket.y = y; sim.catBucket.rot = m.rot || 0; }
+      if (sim.dogBucket) { sim.dogBucket.x = dogX; sim.dogBucket.y = y; sim.dogBucket.rot = m.dogRot || 0; }
+      if (sim.bucket) { sim.bucket.x = catX; sim.bucket.y = y; sim.bucket.rot = m.rot || 0; sim.bucket.vel = m.vel || 0; }
+    }
+    return;
+  }
   if (m.t === 'auto') { autoPour = !!m.on; return; }
   if (m.t === 'pace') { if (Number.isFinite(m.interval) && m.interval > 0) pourInterval = m.interval; if (Number.isFinite(m.liveCap) && m.liveCap > 0) sim && sim.setLiveCap(m.liveCap); return; }
   if (m.t === 'init') { epoch = m.ep | 0; reset(m.opt); mode = m.demo ? 'demo' : 'idle'; paceT = performance.now(); demoT = 0; kick(); postMessage({ t: 'loaded', version: 'swim-1' }); postMessage({ t: 'ready' }); return; }

@@ -1,21 +1,22 @@
 // 猫ベンチ — 3D ねこ注ぎベンチマーク (three.js 描画 + 猫出しからの落下と水中の泳ぎを Web Worker で計算)
 import * as THREE from './vendor/three.module.min.js';
-import { catKind, catFace, catMotion, catPhase, catScale, OPEN_R, OPEN_Y, SKY_PAD, bucketYOf, worldDims, oceanSurface, SWIM_TYPES, swimTypeOf } from './physics-core.js?v=20261209005047';
-import { buildUnderwater, U as WU } from './underwater.js?v=20261209005047';
-import { createQuality, parseForcedTier, TIERS } from './quality.js?v=20261209005047';
-import { createPost } from './post.js?v=20261209005047';
-import { BUILD_TIME } from './version.js?v=20261209005047';
-import { DESIGN_N } from './designs.js?v=20261209005047';
-import { pickShowPose, pruneShowPoses, showPoseName, uiLang, evalShowPose, composeShow, showPoseDef, dbg as poseDbg, SHOW_POSE_N } from './showposes.js?v=20261209005047';
-import { kindInfo, makeFaceAtlas, makeCatGeometry, makeCatMaterial, FACES, MOTIONS, POSES, catPose } from './cats.js?v=20261209005047';
-import { dogInfo, dogKind, dogScale, DOG_N } from './dogs.js?v=20261209005047';
-import { JOBS, FIGHT_MOTIONS, jobOf, motionOf, shouldSpawnBoss, BOSS_SCALE } from './fight.js?v=20261209005047';
-import * as fx from './fx.js?v=20261209005047';
-import { detectDevice, detectDeviceSync, parseDeviceLine, friendlyDeviceLabel, isMobileLike, deviceClass, canRankMode, RANK_LOCK_MSG } from './device.js?v=20261209005047';
-import * as rank from './rank.js?v=20261209005047';
-import { createBoost, BOOST_FPS } from './boost.js?v=20261209005047';
-import { createBoostFx } from './boostfx.js?v=20261209005047';
-import { createPace, PACE_TARGET, PACE_FLOOR, rateMaxOf } from './pace.js?v=20261209005047';
+import { catKind, catFace, catMotion, catPhase, catScale, OPEN_R, OPEN_Y, SKY_PAD, bucketYOf, worldDims, oceanSurface, SWIM_TYPES, swimTypeOf } from './physics-core.js?v=20261209011721';
+import { buildUnderwater, U as WU } from './underwater.js?v=20261209011721';
+import { createQuality, parseForcedTier, TIERS } from './quality.js?v=20261209011721';
+import { createPost } from './post.js?v=20261209011721';
+import { BUILD_TIME } from './version.js?v=20261209011721';
+import { DESIGN_N } from './designs.js?v=20261209011721';
+import { pickShowPose, pruneShowPoses, showPoseName, uiLang, evalShowPose, composeShow, showPoseDef, dbg as poseDbg, SHOW_POSE_N } from './showposes.js?v=20261209011721';
+import { kindInfo, makeFaceAtlas, makeCatGeometry, makeCatMaterial, FACES, MOTIONS, POSES, catPose } from './cats.js?v=20261209011721';
+import { dogInfo, dogKind, dogScale, DOG_N } from './dogs.js?v=20261209011721';
+import { JOBS, FIGHT_MOTIONS, jobOf, motionOf, shouldSpawnBoss, BOSS_SCALE } from './fight.js?v=20261209011721';
+import { createCombatFx } from './combatfx.js?v=20261209011721';
+import * as fx from './fx.js?v=20261209011721';
+import { detectDevice, detectDeviceSync, parseDeviceLine, friendlyDeviceLabel, isMobileLike, deviceClass, canRankMode, RANK_LOCK_MSG } from './device.js?v=20261209011721';
+import * as rank from './rank.js?v=20261209011721';
+import { createBoost, BOOST_FPS } from './boost.js?v=20261209011721';
+import { createBoostFx } from './boostfx.js?v=20261209011721';
+import { createPace, PACE_TARGET, PACE_FLOOR, rateMaxOf } from './pace.js?v=20261209011721';
 
 const $ = (id) => document.getElementById(id);
 const RUN_SEC = 60;
@@ -65,6 +66,7 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 200);
+const combatFx = createCombatFx(scene, camera);
 const hemi = new THREE.HemisphereLight(0xdff2ff, 0x2a6f8a, 0.9); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff0d0, 2.6); sun.position.set(7, 28, 5);
 sun.castShadow = true; sun.shadow.bias = -0.003; sun.shadow.normalBias = 0.10; scene.add(sun); scene.add(sun.target);
@@ -115,11 +117,53 @@ const hiActive = () => Math.min(M.hi, qcfg.hi[QK]);
 // 高ポリ（約1万ポリゴン）はカメラに近いねこ M.hi 匹。ほかは同じ形の軽量メッシュ。出たねこは計測が終わるまで全部描く（バッファは必要に応じて増やす）。
 
 /* ---------- world (rebuilt per mode) ---------- */
-let M = { ...MODES.mobile, ...worldDims(0.45) }, aq = null, sceneRoot, catsHi = null, catsLo = null, catsShow = null, bucket, loCap = 0;
+let M = { ...MODES.mobile, ...worldDims(0.45) }, aq = null, sceneRoot, catsHi = null, catsLo = null, catsShow = null, bucket, dogBucket, loCap = 0;
 const SHOW_CAP = 16;
 let attrShow = null, showGeo = null, showMat = null;
 let waterY = 0, epoch = 0, snapPending = null, lookN = 0, shownN = 0, snapSwimTypes = 0, fallingNow = [];
 let attrHi = null, attrLo = null;
+function makePourer(dog) {
+  const g = new THREE.Group();
+  const body = dog ? 0x4aa3ef : 0xff9a3c;
+  const trim = dog ? 0x9fd0ff : 0xffc27a;
+  const earCol = dog ? 0xf2e2c4 : 0xffc0cb;
+  const bm = new THREE.MeshStandardMaterial({ color: body, roughness: 0.42, metalness: 0.08, side: THREE.DoubleSide });
+  const prof = [[1.32, 0.5], [1.2, 0.1], [1.08, -0.42], [OPEN_R, OPEN_Y]].map(([x, y]) => new THREE.Vector2(x, y));
+  g.add(new THREE.Mesh(new THREE.LatheGeometry(prof, 40), bm));
+  g.add(new THREE.Mesh(new THREE.LatheGeometry(prof.map((v) => new THREE.Vector2(v.x * 0.97, v.y)), 32), new THREE.MeshStandardMaterial({ color: dog ? 0x1d4f86 : 0x8a4a1c, roughness: 0.7, side: THREE.BackSide })));
+  const brim = new THREE.Mesh(new THREE.TorusGeometry(1.32, 0.08, 10, 32), new THREE.MeshStandardMaterial({ color: trim, roughness: 0.35 }));
+  brim.rotation.x = Math.PI / 2; brim.position.y = 0.5; g.add(brim);
+  const lip = new THREE.Mesh(new THREE.TorusGeometry(OPEN_R, 0.07, 8, 28), new THREE.MeshStandardMaterial({ color: earCol, roughness: 0.35 }));
+  lip.rotation.x = Math.PI / 2; lip.position.y = OPEN_Y; g.add(lip);
+  for (const s of [-1, 1]) {
+    if (dog) {
+      const ear = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), bm);
+      ear.scale.set(0.7, 1.35, 0.45); ear.position.set(s * 0.78, 0.42, 0.05); ear.rotation.z = s * 0.9; g.add(ear);
+    } else {
+      const ear = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.6, 10), bm);
+      ear.position.set(s * 0.86, 0.8, -0.1); ear.rotation.z = -s * 0.35; g.add(ear);
+      const inner = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.34, 8), new THREE.MeshStandardMaterial({ color: earCol, roughness: 0.5 }));
+      inner.position.set(s * 0.86, 0.75, 0.06); inner.rotation.z = -s * 0.35; g.add(inner);
+    }
+  }
+  const fc = document.createElement('canvas'); fc.width = 128; fc.height = 64; const fg = fc.getContext('2d');
+  fg.strokeStyle = dog ? '#163a66' : '#5a3116'; fg.lineWidth = 6; fg.lineCap = 'round';
+  if (dog) {
+    fg.beginPath(); fg.arc(36, 30, 8, 0, 7); fg.stroke(); fg.beginPath(); fg.arc(92, 30, 8, 0, 7); fg.stroke();
+    fg.beginPath(); fg.ellipse(64, 46, 16, 8, 0, 0, 7); fg.stroke();
+  } else {
+    fg.beginPath(); fg.arc(36, 28, 10, Math.PI * 1.1, Math.PI * 1.9); fg.stroke();
+    fg.beginPath(); fg.arc(92, 28, 10, Math.PI * 1.1, Math.PI * 1.9); fg.stroke();
+    fg.beginPath(); fg.arc(56, 40, 8, 0.2, Math.PI - 0.2); fg.arc(72, 40, 8, 0.2, Math.PI - 0.2); fg.stroke();
+  }
+  fg.font = 'bold 22px sans-serif'; fg.fillStyle = dog ? '#163a66' : '#5a3116'; fg.textAlign = 'center';
+  fg.fillText(dog ? '犬' : '猫', 64, 22);
+  const ft = new THREE.CanvasTexture(fc); ft.colorSpace = THREE.SRGBColorSpace;
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.55), new THREE.MeshBasicMaterial({ map: ft, transparent: true }));
+  face.position.set(0, 0.12, 1.19); face.rotation.x = -0.1; g.add(face);
+  g.traverse((o) => { if (o.material && o.material.isMeshStandardMaterial && aq && aq.envSky) { o.material.envMap = aq.envSky; o.material.envMapIntensity = 1.0; } });
+  return g;
+}
 function buildWorld(mode, demo = false) {
   const asp = innerWidth / Math.max(1, innerHeight);
   M = { ...MODES[mode], ...worldDims() };
@@ -132,22 +176,12 @@ function buildWorld(mode, demo = false) {
   aq = buildUnderwater(sceneRoot, { hx, hz, H, r: M.r, zNear: M.zNear, zFar: M.zFar }, { renderer });
   aq.setTier(qcfg); shadowSetup();
   waterY = oceanSurface(H);
-  // 猫出し（ねこだけを出す。底の出口・傾き・左右操作はそのまま）
-  bucket = new THREE.Group();
-  const bm = new THREE.MeshStandardMaterial({ color: 0xff9a3c, roughness: 0.42, metalness: 0.08, side: THREE.DoubleSide });
-  // 底が大きく開いたねこみみの猫出し。出口（半径 OPEN_R）からねこが一匹ずつ真下（猫出しの下向き）に出て、空中を落ちる。
-  const prof = [[1.32, 0.5], [1.2, 0.1], [1.08, -0.42], [OPEN_R, OPEN_Y]].map(([x, y]) => new THREE.Vector2(x, y));
-  const pail = new THREE.Mesh(new THREE.LatheGeometry(prof, 64), bm); pail.castShadow = false; bucket.add(pail);
-  const innerWall = new THREE.Mesh(new THREE.LatheGeometry(prof.map((v) => new THREE.Vector2(v.x * 0.97, v.y)), 64), new THREE.MeshStandardMaterial({ color: 0x8a4a1c, roughness: 0.7, side: THREE.BackSide })); bucket.add(innerWall);
-  const brim = new THREE.Mesh(new THREE.TorusGeometry(1.32, 0.08, 12, 48), new THREE.MeshStandardMaterial({ color: 0xffc27a, roughness: 0.35, metalness: 0.08 })); brim.rotation.x = Math.PI / 2; brim.position.y = 0.5; brim.castShadow = false; bucket.add(brim);
-  const lip = new THREE.Mesh(new THREE.TorusGeometry(OPEN_R, 0.07, 10, 40), new THREE.MeshStandardMaterial({ color: 0xffc0cb, roughness: 0.35 })); lip.rotation.x = Math.PI / 2; lip.position.y = OPEN_Y; bucket.add(lip);
-  for (const s of [-1, 1]) { const ear = new THREE.Mesh(new THREE.ConeGeometry(0.36, 0.62, 14), bm); ear.position.set(s * 0.86, 0.8, -0.1); ear.rotation.z = -s * 0.35; ear.castShadow = false; bucket.add(ear); const inner = new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.36, 12), new THREE.MeshStandardMaterial({ color: 0xffc0cb, roughness: 0.5 })); inner.position.set(s * 0.86, 0.75, 0.06); inner.rotation.z = -s * 0.35; bucket.add(inner); }
-  const fc = document.createElement('canvas'); fc.width = 128; fc.height = 64; const fg = fc.getContext('2d'); fg.strokeStyle = '#5a3116'; fg.lineWidth = 6; fg.lineCap = 'round';
-  fg.beginPath(); fg.arc(36, 28, 10, Math.PI * 1.1, Math.PI * 1.9); fg.stroke(); fg.beginPath(); fg.arc(92, 28, 10, Math.PI * 1.1, Math.PI * 1.9); fg.stroke(); fg.beginPath(); fg.arc(56, 40, 8, 0.2, Math.PI - 0.2); fg.arc(72, 40, 8, 0.2, Math.PI - 0.2); fg.stroke();
-  const ft = new THREE.CanvasTexture(fc); ft.colorSpace = THREE.SRGBColorSpace;
-  const face = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.55), new THREE.MeshBasicMaterial({ map: ft, transparent: true })); face.position.set(0, 0.12, 1.19); face.rotation.x = -0.1; bucket.add(face);
-  bucket.traverse((o) => { if (o.material && o.material.isMeshStandardMaterial && aq.envSky) { o.material.envMap = aq.envSky; o.material.envMapIntensity = 1.0; } });
-  bucket.position.set(0, bucketYOf(H), 0); sceneRoot.add(bucket);
+  // 左が猫出し（橙）、右が犬出し（青）。合計の注ぐ速さは分けて、中央でぶつかる。
+  bucket = makePourer(false);
+  dogBucket = makePourer(true);
+  bucket.position.set(-2.15, bucketYOf(H), 0);
+  dogBucket.position.set(2.15, bucketYOf(H), 0);
+  sceneRoot.add(bucket, dogBucket);
   // cats（近いねこ M.hi 匹は高ポリ、ほかは軽量メッシュ。匹数の上限は設けない）
   if (catsHi) { catsHi.dispose(); catsHi = null; } if (catsLo) { catsLo.dispose(); catsLo = null; }
   if (snapPending) { releaseSnap(snapPending); snapPending = null; }
@@ -295,7 +329,7 @@ try { setDeviceName(detectDeviceSync()); } catch (_) {}
 detectDevice().then(setDeviceName);
 
 /* ---------- physics worker ---------- */
-const worker = new Worker(new URL('./physics-worker.js?v=20261209005047', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./physics-worker.js?v=20261209011721', import.meta.url), { type: 'module' });
 let physReady = false, physVersion = '';
 function postW(m, tr) { worker.postMessage(m, tr || []); }
 function releaseSnap(m) {
@@ -326,9 +360,9 @@ function writeVital(at, slot, m4) {
   if (m4) {
     const b0 = m4[0] | 0;
     species = b0 & 1;
-    const ko = (b0 >> 1) & 1, boss = (b0 >> 2) & 1, atk = (b0 >> 3) & 1;
+    const ko = (b0 >> 1) & 1, boss = (b0 >> 2) & 1, atk = (b0 >> 3) & 1, flash = (b0 >> 4) & 1, buff = (b0 >> 5) & 1;
     job = m4[1] | 0;
-    w = (m4[2] | 0) + ko * 32 + boss * 64 + atk * 128;
+    w = (m4[2] | 0) + ko * 32 + boss * 64 + atk * 128 + flash * 256 + buff * 512;
     hp = (m4[3] | 0) / 255;
   }
   at.vital.setXYZW(slot, species, hp, job, w);
@@ -429,6 +463,7 @@ function posePreview(pi) {
   ensurePoseStudio().visible = true;
   if (aq) aq.group.visible = false;
   if (bucket) bucket.visible = false;
+  if (dogBucket) dogBucket.visible = false;
   document.querySelectorAll('.screen').forEach((el) => { el.style.visibility = 'hidden'; });
   document.body.classList.add('playing');
   scene.background = new THREE.Color(0x1a5578);
@@ -447,6 +482,7 @@ function applySnap(m) {
   if (m.waterY != null) waterY = m.waterY;
   if (m.stepMs != null) physStepMs = m.stepMs;
   if (m.fight) fight = m.fight;
+  if (m.fx) combatFx.push(m.fx);
   if (m.newKinds && state === 'run') {
     for (const kid of m.newKinds) { runKinds.add(kid); if (!dex[kid]) { dex[kid] = 1; dexCount++; dexDirty = true; const now = performance.now(); if (now - newKindToast > 700) { newKindToast = now; toastKind('猫', kindInfo(kid)); } } }
   }
@@ -541,6 +577,7 @@ function consumeSnap() {
   catsHi.count = hiN; catsLo.count = loN; snapN = n; snapDirty = true;
   lookN = n; shownN = n;
   writeShowOverlay(n, pose, idOf, r, cx, cy, cz, isOverlay, meta);
+  if (combatFx) combatFx.syncBars(pose, meta, n, lodArr);
   releaseSnap(m);
 }
 /* ---------- 最接近のかわいいポーズ30種（showposes.js）。回転・ジャンプなどは毎フレーム、描画行列に後がけする ---------- */
@@ -868,7 +905,7 @@ function startCountdown() {
   $('mode-badge').textContent = M.label;
   inside = 0; poured = 0; runKinds = new Set(); runDogKinds = new Set(); fight = { cats: 0, dogs: 0, koCat: 0, koDog: 0, bossOn: 0, bossCatHp: 0, bossCatMax: 0, bossDogHp: 0, bossDogMax: 0 }; bossAsked = false; nextMilestone = 0; bestBroken = false; prevBest = bests[curMode] || 0; token = null;
   workerDone = false; plopP = 0; catsPerSec = 0; stepsPerSec = 0; totalSteps = 0; bucketX = bucketTarget = 0; bucketVel = 0; bucketRot = 0; fpsSum = 0; fpsSamples = 0;
-  applyPaceMode(); pace.reset(); boostReset(); paceHold = null; lastPaceSent = 0; lastPaceLog = 0; paceLog = []; physStepMs = 1; lastT = 0; resScale = 1;
+  applyPaceMode(); pace.reset(); boostReset(); if (combatFx) combatFx.reset(); paceHold = null; lastPaceSent = 0; lastPaceLog = 0; paceLog = []; physStepMs = 1; lastT = 0; resScale = 1;
   if (!autoPour) toggleAuto();
   updateHud(RUN_SEC);
   setBackVisible(true);
@@ -917,6 +954,10 @@ function updateHud(left) {
   if ($('hud-dogs')) $('hud-dogs').textContent = fight.dogs || 0;
   if ($('hud-koc')) $('hud-koc').textContent = fight.koCat || 0;
   if ($('hud-kod')) $('hud-kod').textContent = fight.koDog || 0;
+  const catHp = fight.hpCatMax > 0 ? Math.max(0, Math.min(1, fight.hpCat / fight.hpCatMax)) : 0;
+  const dogHp = fight.hpDogMax > 0 ? Math.max(0, Math.min(1, fight.hpDog / fight.hpDogMax)) : 0;
+  if ($('th-cat')) $('th-cat').style.width = (catHp * 100).toFixed(1) + '%';
+  if ($('th-dog')) $('th-dog').style.width = (dogHp * 100).toFixed(1) + '%';
   const bars = $('boss-bars');
   if (bars) {
     const on = !!(fight.bossOn && (state === 'run' || state === 'result'));
@@ -1052,10 +1093,20 @@ function loop() {
   // 水面ギリギリなので、傾きと揺れは波に沈まない範囲に抑える
   const tiltTarget = -THREE.MathUtils.clamp(bucketX / xMax, -1, 1) * 0.09 - THREE.MathUtils.clamp(bucketVel * 0.03, -0.02, 0.02);
   bucketRot += (tiltTarget - bucketRot) * Math.min(1, dt * 10);
-  if (bucket) { bucket.position.x = bucketX; bucket.rotation.z = bucketRot; bucket.position.y = bucketYOf(M.H) + Math.sin(now / 400) * 0.015; postW({ t: 'bucket', x: bucketX, y: bucket.position.y, rot: bucketRot, vel: bucketVel }); }
+  const sep = Math.min(2.2, Math.max(1.55, (M.bx || 2.2) * 0.82));
+  const nudge = THREE.MathUtils.clamp(bucketX, -0.55, 0.55);
+  const yb = bucketYOf(M.H) + Math.sin(now / 400) * 0.015;
+  const catX = -sep + nudge * 0.4;
+  const dogX = sep + nudge * 0.4;
+  const catRot = 0.07 + nudge * 0.05;
+  const dogRot = -0.07 + nudge * 0.05;
+  if (bucket) { bucket.position.set(catX, yb, 0); bucket.rotation.z = catRot; bucket.visible = posePreviewIdx < 0; }
+  if (dogBucket) { dogBucket.position.set(dogX, yb, 0); dogBucket.rotation.z = dogRot; dogBucket.visible = posePreviewIdx < 0; }
+  postW({ t: 'bucket', x: catX, y: yb, rot: catRot, vel: bucketVel, catX, dogX, dogRot });
   let left = RUN_SEC;
   if (state === 'run') { left = Math.max(0, RUN_SEC - (performance.now() - runStart) / 1000); fpsSum += Math.min(1 / dt, 1000); fpsSamples++; } // timer = real wall clock
   catMat.uniforms.uTime.value = now / 1000; catMat.uniforms.uAnimFrom.value = posePreviewIdx >= 0 ? 1e6 : 0;
+  if (combatFx) combatFx.update(dt);
   if (posePreviewIdx >= 0) { framePoseCamera(); applyPosePreview(); }
   updateWater(dt, now / 1000);
   tickTouchHint(now);
