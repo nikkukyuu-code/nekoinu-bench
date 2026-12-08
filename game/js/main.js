@@ -1,22 +1,22 @@
 // 猫ベンチ — 3D ねこ注ぎベンチマーク (three.js 描画 + 猫出しからの落下と水中の泳ぎを Web Worker で計算)
 import * as THREE from './vendor/three.module.min.js';
-import { catKind, catFace, catMotion, catPhase, catScale, OPEN_R, OPEN_Y, SKY_PAD, bucketYOf, worldDims, oceanSurface, SWIM_TYPES, swimTypeOf } from './physics-core.js?v=20261209024115';
-import { buildUnderwater, U as WU } from './underwater.js?v=20261209024115';
-import { createQuality, parseForcedTier, TIERS } from './quality.js?v=20261209024115';
-import { createPost } from './post.js?v=20261209024115';
-import { BUILD_TIME } from './version.js?v=20261209024115';
-import { DESIGN_N } from './designs.js?v=20261209024115';
-import { pickShowPose, pruneShowPoses, showPoseName, uiLang, evalShowPose, composeShow, showPoseDef, dbg as poseDbg, SHOW_POSE_N } from './showposes.js?v=20261209024115';
-import { kindInfo, makeFaceAtlas, makeCatGeometry, makeCatMaterial, FACES, MOTIONS, POSES, catPose } from './cats.js?v=20261209024115';
-import { dogInfo, dogKind, dogScale, DOG_N } from './dogs.js?v=20261209024115';
-import { JOBS, FIGHT_MOTIONS, jobOf, motionOf, shouldSpawnBoss, BOSS_SCALE } from './fight.js?v=20261209024115';
-import { createCombatFx } from './combatfx.js?v=20261209024115';
-import * as fx from './fx.js?v=20261209024115';
-import { detectDevice, detectDeviceSync, parseDeviceLine, friendlyDeviceLabel, isMobileLike, deviceClass, canRankMode, RANK_LOCK_MSG } from './device.js?v=20261209024115';
-import * as rank from './rank.js?v=20261209024115';
-import { createBoost, BOOST_FPS } from './boost.js?v=20261209024115';
-import { createBoostFx } from './boostfx.js?v=20261209024115';
-import { createPace, PACE_TARGET, PACE_FLOOR, rateMaxOf } from './pace.js?v=20261209024115';
+import { catKind, catFace, catMotion, catPhase, catScale, OPEN_R, OPEN_Y, SKY_PAD, bucketYOf, worldDims, oceanSurface, SWIM_TYPES, swimTypeOf } from './physics-core.js?v=20261209025205';
+import { buildUnderwater, U as WU } from './underwater.js?v=20261209025205';
+import { createQuality, parseForcedTier, TIERS } from './quality.js?v=20261209025205';
+import { createPost } from './post.js?v=20261209025205';
+import { BUILD_TIME } from './version.js?v=20261209025205';
+import { DESIGN_N } from './designs.js?v=20261209025205';
+import { pickShowPose, pruneShowPoses, showPoseName, uiLang, evalShowPose, composeShow, showPoseDef, dbg as poseDbg, SHOW_POSE_N } from './showposes.js?v=20261209025205';
+import { kindInfo, makeFaceAtlas, makeCatGeometry, makeCatMaterial, FACES, MOTIONS, POSES, catPose } from './cats.js?v=20261209025205';
+import { dogInfo, dogKind, dogScale, DOG_N } from './dogs.js?v=20261209025205';
+import { JOBS, FIGHT_MOTIONS, jobOf, motionOf, shouldSpawnBoss, BOSS_SCALE } from './fight.js?v=20261209025205';
+import { createCombatFx } from './combatfx.js?v=20261209025205';
+import * as fx from './fx.js?v=20261209025205';
+import { detectDevice, detectDeviceSync, parseDeviceLine, friendlyDeviceLabel, isMobileLike, deviceClass, canRankMode, RANK_LOCK_MSG } from './device.js?v=20261209025205';
+import * as rank from './rank.js?v=20261209025205';
+import { createBoost, BOOST_FPS } from './boost.js?v=20261209025205';
+import { createBoostFx } from './boostfx.js?v=20261209025205';
+import { createPace, PACE_TARGET, PACE_FLOOR, rateMaxOf } from './pace.js?v=20261209025205';
 
 const $ = (id) => document.getElementById(id);
 const RUN_SEC = 60;
@@ -353,7 +353,7 @@ try { setDeviceName(detectDeviceSync()); } catch (_) {}
 detectDevice().then(setDeviceName);
 
 /* ---------- physics worker ---------- */
-const worker = new Worker(new URL('./physics-worker.js?v=20261209024115', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./physics-worker.js?v=20261209025205', import.meta.url), { type: 'module' });
 let physReady = false, physVersion = '';
 function postW(m, tr) { worker.postMessage(m, tr || []); }
 function releaseSnap(m) {
