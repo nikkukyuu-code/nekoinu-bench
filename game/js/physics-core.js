@@ -112,8 +112,7 @@ export function createSim(opt) {
   const cellStart = new Int32Array(ncell + 1), cellCnt = new Int32Array(ncell);
   let cap = 32768, n = 0; // 計測中は消さない。出る量はいまの最速の3割（PC約9匹/秒）。足りなければ倍々で伸ばす。
   let px, py, pz, yaw, pit, rol, spd, omg, wph, tmr, stv, bsp, dep, age, sed, fwx, fwz, typ, air, sch, order, cellOf, pose, id, wand, wgo, callPh, callT, callKind, rad;
-  let team, hp, hpMax, ko, job, fmot, boss, atkLeft, knockT, kx, ky, kz, flashT, buffT, freezeT, sqOf, slotOf, focus, windT, windJ, skCd, lastSk, windSk, opp, formOn, xformT, pileX, pileY, pileZ, pileSet, vicT, laneOf;
-  let xformFx = 0;
+  let team, hp, hpMax, ko, job, fmot, boss, atkLeft, knockT, kx, ky, kz, flashT, buffT, freezeT, sqOf, slotOf, focus, windT, windJ, skCd, lastSk, windSk, opp, pileX, pileY, pileZ, pileSet, vicT, laneOf;
   const alloc = (c, old) => {
     const f = (a) => { const b = new Float32Array(c); if (a) b.set(a.subarray(0, n)); return b; };
     px = f(old && px); py = f(old && py); pz = f(old && pz); yaw = f(old && yaw); pit = f(old && pit); rol = f(old && rol); rad = f(old && rad);
@@ -147,8 +146,6 @@ export function createSim(opt) {
     const fo = new Int32Array(c); fo.fill(-1); if (old && focus) fo.set(focus.subarray(0, n)); focus = fo;
     const wj = new Int32Array(c); wj.fill(-1); if (old && windJ) wj.set(windJ.subarray(0, n)); windJ = wj;
     const op = new Int32Array(c); op.fill(-1); if (old && opp) op.set(opp.subarray(0, n)); opp = op;
-    const fo2 = new Uint8Array(c); if (old && formOn) fo2.set(formOn.subarray(0, n)); formOn = fo2;
-    const xt = new Float32Array(c); if (old && xformT) xt.set(xformT.subarray(0, n)); xformT = xt;
     const pxp = new Float32Array(c); if (old && pileX) pxp.set(pileX.subarray(0, n)); pileX = pxp;
     const pyp = new Float32Array(c); if (old && pileY) pyp.set(pileY.subarray(0, n)); pileY = pyp;
     const pzp = new Float32Array(c); if (old && pileZ) pzp.set(pileZ.subarray(0, n)); pileZ = pzp;
@@ -293,7 +290,7 @@ export function createSim(opt) {
     callPh[k] = 0; callT[k] = 0; callKind[k] = 0;
     const tm = (nid & 1) === 0 ? 1 : 0; // 偶数IDが犬、奇数が猫。注ぐ速さは1体ずつ（ベンチの匹/秒はそのまま）。
     team[k] = tm;
-    opp[k] = -1; formOn[k] = 0; xformT[k] = 0; pileSet[k] = 0; vicT[k] = 0; laneOf[k] = -1;
+    opp[k] = -1; pileSet[k] = 0; vicT[k] = 0; laneOf[k] = -1;
     const jid = h32(nid * 19 + 3) % JOBS.length;
     job[k] = jid;
     const base = JOBS[jid].hp * (0.88 + (h32(nid + 4) % 36) / 100);
@@ -314,7 +311,6 @@ export function createSim(opt) {
   const smooth01 = (x) => { x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); };
   s.step = () => {
     s.steps++;
-    xformFx = 0;
     if (hitStop > 0) { hitStop--; return; }
     if (slowCd > 0) slowCd -= DT;
     if (slowLeft > 0) slowLeft = Math.max(0, slowLeft - DT);
@@ -363,11 +359,6 @@ export function createSim(opt) {
       }
     }
     for (let k = 0; k < n; k++) {
-      if (xformT[k] > 0) {
-        xformT[k] = Math.max(0, xformT[k] - dt);
-        flashT[k] = Math.max(flashT[k], boss[k] ? 0.22 : 0.12);
-        if (xformT[k] <= 0) formOn[k] = 1;
-      }
       if (flashT[k] > 0) flashT[k] = Math.max(0, flashT[k] - dt);
       if (buffT[k] > 0) buffT[k] = Math.max(0, buffT[k] - dt);
       if (knockT[k] > 0) {
@@ -1128,20 +1119,6 @@ export function createSim(opt) {
       }
     }
   }
-  function startForm(k) {
-    if (k < 0 || k >= n) return;
-    if ((formOn[k] || xformT[k] > 0) && !boss[k]) return;
-    xformT[k] = boss[k] ? 1.05 : 0.62;
-    const far = !boss[k] && pz[k] < -14;
-    flashT[k] = Math.max(flashT[k], far ? 0.16 : (boss[k] ? 0.55 : 0.3));
-    if (far || xformFx >= 8) return;
-    xformFx++;
-    const elem = team[k] ? 2 : 1;
-    const h = boss[k] ? 2.8 : 1.6;
-    emitFx(4, px[k], py[k], pz[k], px[k], py[k] + h, pz[k], packFx(job[k], team[k], boss[k], 0, elem));
-    emitFx(8, px[k], py[k] + 0.08, pz[k], px[k], py[k] + 0.08, pz[k], packFx(job[k], team[k], boss[k], 0, elem));
-    emitFx(11, px[k], py[k] + 0.7, pz[k], px[k], py[k] + 1.1, pz[k], packFx(job[k], team[k], boss[k], 0, elem));
-  }
   function claimSlot(a, b) {
     let best = 0, bestS = 1e9;
     const mx = (px[a] + px[b]) * 0.5, mz = (pz[a] + pz[b]) * 0.5;
@@ -1172,7 +1149,6 @@ export function createSim(opt) {
   function beginDuel(a, b) {
     opp[a] = b; opp[b] = a;
     claimSlot(a, b);
-    startForm(a); startForm(b);
   }
   function pairUp() {
     if (n < 2 || (s.steps % 6) !== 3) return;
@@ -1240,7 +1216,6 @@ export function createSim(opt) {
         const before = hp[target];
         hp[target] = Math.min(hpMax[target], hp[target] + gain);
         buffT[target] = Math.max(buffT[target], jid === 9 ? 2.2 : 1.1);
-        startForm(k);
         if (pz[k] > -14) {
           const got = Math.max(0, Math.round(hp[target] - before));
           emitFx(jid === 9 ? 5 : 4, px[k], py[k], pz[k], px[target], py[target] + 0.4, pz[target], packFx(jid, team[k], 0, got, jid === 9 ? 9 : 8));
@@ -1381,7 +1356,6 @@ export function createSim(opt) {
       wand[k] = 0;
       wgo[k] = 0;
       if (t === 0) s.bossCatI = k; else s.bossDogI = k;
-      startForm(k);
     }
     return true;
   };
@@ -1395,7 +1369,6 @@ export function createSim(opt) {
       if (flashT[k] > 0.02) f |= 16;
       if (buffT[k] > 0.02) f |= 32;
       if (freezeT[k] > 0.02) f |= 64;
-      if (formOn[k]) f |= 128;
       dst[o] = f;
       dst[o + 1] = job[k];
       dst[o + 2] = fmot[k];
@@ -1469,7 +1442,7 @@ export function createSim(opt) {
       const o = k * 10;
       // 呼ばれている間はバイアスなしで、鼻が進行／カメラ方向を向く（モデルの前方は +Z）
       let yw = callPh[k] ? yaw[k] : (yaw[k] - 0.5 * Math.sin(yaw[k]));
-      if (!ko[k] && team[k] && (opp[k] >= 0 || formOn[k])) yw = -1.02;
+      if (!ko[k] && team[k] && opp[k] >= 0) yw = -1.02;
       let pv = pit[k], rv = rol[k];
       if (callPh[k]) {
         if (pv > 0.22) pv = 0.22; else if (pv < -0.22) pv = -0.22;
