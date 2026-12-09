@@ -1,22 +1,23 @@
 // 猫ベンチ — 3D ねこ注ぎベンチマーク (three.js 描画 + 猫出しからの落下と水中の泳ぎを Web Worker で計算)
 import * as THREE from './vendor/three.module.min.js';
-import { catKind, catFace, catMotion, catPhase, OPEN_R, OPEN_Y, SKY_PAD, bucketYOf, worldDims, oceanSurface, SWIM_TYPES, swimTypeOf } from './physics-core.js?v=20261209130215';
-import { buildUnderwater, U as WU } from './underwater.js?v=20261209130215';
-import { createQuality, parseForcedTier, TIERS } from './quality.js?v=20261209130215';
-import { createPost } from './post.js?v=20261209130215';
-import { BUILD_TIME } from './version.js?v=20261209130215';
-import { DESIGN_N } from './designs.js?v=20261209130215';
-import { pickShowPose, pruneShowPoses, showPoseName, uiLang, evalShowPose, composeShow, showPoseDef, dbg as poseDbg, SHOW_POSE_N } from './showposes.js?v=20261209130215';
-import { kindInfo, makeFaceAtlas, makeCatGeometry, makeCatMaterial, FACES, MOTIONS, POSES, catPose } from './cats.js?v=20261209130215';
-import { dogInfo, dogKind, fighterScale, DOG_N } from './dogs.js?v=20261209130215';
-import { JOBS, FIGHT_MOTIONS, jobOf, motionOf, shouldSpawnBoss, BOSS_SCALE } from './fight.js?v=20261209130215';
-import { createCombatFx } from './combatfx.js?v=20261209130215';
-import * as fx from './fx.js?v=20261209130215';
-import { detectDevice, detectDeviceSync, parseDeviceLine, friendlyDeviceLabel, isMobileLike, deviceClass, canRankMode, RANK_LOCK_MSG } from './device.js?v=20261209130215';
-import * as rank from './rank.js?v=20261209130215';
-import { createBoost, BOOST_FPS } from './boost.js?v=20261209130215';
-import { createBoostFx } from './boostfx.js?v=20261209130215';
-import { createPace, PACE_TARGET, PACE_FLOOR, rateMaxOf } from './pace.js?v=20261209130215';
+import { catKind, catFace, catMotion, catPhase, OPEN_R, OPEN_Y, SKY_PAD, bucketYOf, worldDims, oceanSurface, SWIM_TYPES, swimTypeOf } from './physics-core.js?v=20261209134831';
+import { buildUnderwater, U as WU } from './underwater.js?v=20261209134831';
+import { createQuality, parseForcedTier, TIERS } from './quality.js?v=20261209134831';
+import { createPost } from './post.js?v=20261209134831';
+import { BUILD_TIME } from './version.js?v=20261209134831';
+import { DESIGN_N } from './designs.js?v=20261209134831';
+import { pickShowPose, pruneShowPoses, showPoseName, uiLang, evalShowPose, composeShow, showPoseDef, dbg as poseDbg, SHOW_POSE_N } from './showposes.js?v=20261209134831';
+import { kindInfo, makeFaceAtlas, makeCatGeometry, makeCatMaterial, FACES, MOTIONS, POSES, catPose } from './cats.js?v=20261209134831';
+import { dogInfo, dogKind, fighterScale, DOG_N } from './dogs.js?v=20261209134831';
+import { makeDogGeometry, makeDogMaterial } from './dogmesh.js?v=20261209134831';
+import { JOBS, FIGHT_MOTIONS, jobOf, motionOf, shouldSpawnBoss, BOSS_SCALE } from './fight.js?v=20261209134831';
+import { createCombatFx } from './combatfx.js?v=20261209134831';
+import * as fx from './fx.js?v=20261209134831';
+import { detectDevice, detectDeviceSync, parseDeviceLine, friendlyDeviceLabel, isMobileLike, deviceClass, canRankMode, RANK_LOCK_MSG } from './device.js?v=20261209134831';
+import * as rank from './rank.js?v=20261209134831';
+import { createBoost, BOOST_FPS } from './boost.js?v=20261209134831';
+import { createBoostFx } from './boostfx.js?v=20261209134831';
+import { createPace, PACE_TARGET, PACE_FLOOR, rateMaxOf } from './pace.js?v=20261209134831';
 
 const $ = (id) => document.getElementById(id);
 const RUN_SEC = 60;
@@ -78,6 +79,8 @@ scene.environment = null;
 const faceTex = makeFaceAtlas();
 const catGeoHi = makeCatGeometry('hi'), catGeoLo = makeCatGeometry('lo');
 const catMat = makeCatMaterial(faceTex, WU);
+const dogGeoHi = makeDogGeometry('hi'), dogGeoLo = makeDogGeometry('lo');
+const dogMat = makeDogMaterial(WU);
 /* ---------- 画質ティア（低・中・高・最高）：描画時間の余裕から自動で切りかえる ---------- */
 const MOBILE_DEV = isMobileLike();
 const QK = MOBILE_DEV ? 'mobile' : 'pc';
@@ -121,11 +124,11 @@ const hiActive = () => Math.min(M.hi, qcfg.hi[QK]);
 // 高ポリ（約1万ポリゴン）はカメラに近いねこ M.hi 匹。ほかは同じ形の軽量メッシュ。出たねこは計測が終わるまで全部描く（バッファは必要に応じて増やす）。
 
 /* ---------- world (rebuilt per mode) ---------- */
-let M = { ...MODES.mobile, ...worldDims(0.45) }, aq = null, sceneRoot, catsHi = null, catsLo = null, catsShow = null, bucket, dogBucket, loCap = 0;
+let M = { ...MODES.mobile, ...worldDims(0.45) }, aq = null, sceneRoot, catsHi = null, catsLo = null, catsShow = null, dogsHi = null, dogsLo = null, bucket, dogBucket, loCap = 0, dogLoCap = 0;
 const SHOW_CAP = 16;
 let attrShow = null, showGeo = null, showMat = null;
 let waterY = 0, epoch = 0, snapPending = null, lookN = 0, shownN = 0, snapSwimTypes = 0, fallingNow = [];
-let attrHi = null, attrLo = null;
+let attrHi = null, attrLo = null, attrDogHi = null, attrDogLo = null;
 function makePourer(dog) {
   const g = new THREE.Group();
   const body = dog ? 0x4aa3ef : 0xff9a3c;
@@ -172,7 +175,7 @@ function buildWorld(mode, demo = false) {
   const asp = innerWidth / Math.max(1, innerHeight);
   M = { ...MODES[mode], ...worldDims() };
   if (catsShow && catsShow.parent) catsShow.parent.remove(catsShow);
-  if (sceneRoot) { scene.remove(sceneRoot); sceneRoot.traverse((o) => { if (o.geometry && o.geometry !== catGeoHi && o.geometry !== catGeoLo && o.geometry !== showGeo) o.geometry.dispose(); }); }
+  if (sceneRoot) { scene.remove(sceneRoot); sceneRoot.traverse((o) => { if (o.geometry && o.geometry !== catGeoHi && o.geometry !== catGeoLo && o.geometry !== dogGeoHi && o.geometry !== dogGeoLo && o.geometry !== showGeo) o.geometry.dispose(); }); }
   sceneRoot = new THREE.Group(); scene.add(sceneRoot);
   const { hx, hz, H } = M;
   // 上は空、中ほどに水面、下は水中（砂・岩・海藻・光の筋・泡）。水槽も囲いもない。
@@ -188,11 +191,14 @@ function buildWorld(mode, demo = false) {
   sceneRoot.add(bucket, dogBucket);
   // cats（近いねこ M.hi 匹は高ポリ、ほかは軽量メッシュ。匹数の上限は設けない）
   if (catsHi) { catsHi.dispose(); catsHi = null; } if (catsLo) { catsLo.dispose(); catsLo = null; }
+  if (dogsHi) { dogsHi.dispose(); dogsHi = null; } if (dogsLo) { dogsLo.dispose(); dogsLo = null; }
   if (snapPending) { releaseSnap(snapPending); snapPending = null; }
-  loCap = 0; lookN = 0; shownN = 0; epoch++; slotIdHi = new Int32Array(M.hi); slotIdLo = null;
+  loCap = 0; dogLoCap = 0; lookN = 0; shownN = 0; epoch++; slotIdHi = new Int32Array(M.hi); slotIdLo = null; slotIdDogHi = new Int32Array(M.hi); slotIdDogLo = null;
   { const aH = makeAttrs(M.hi); catsHi = makeInst(catGeoHi, M.hi, aH); attrHi = aH; sceneRoot.add(catsHi); }
+  { const aD = makeAttrs(M.hi); dogsHi = makeInst(dogGeoHi, M.hi, aD, dogMat); attrDogHi = aD; sceneRoot.add(dogsHi); }
   ensureShow();
   ensureLo(1024);
+  ensureDogLo(1024);
   // 泳ぎ（Worker）をこのモードで作り直す
   postW({ t: 'init', opt: { r: M.r, hx, hz, H, zNear: M.zNear, zFar: M.zFar }, demo, ep: epoch });
   snapN = 0; resize();
@@ -253,6 +259,19 @@ function ensureLo(n) {
     loCap = c;
     return true;
   } catch (e) { console.warn('instance buffer grow failed', loCap, e); return false; }
+}
+function ensureDogLo(n) {
+  if (n <= dogLoCap) return true;
+  let c = Math.max(1024, dogLoCap); while (c < n) c *= 2;
+  try {
+    const aL = makeAttrs(c);
+    if (attrDogLo) for (const k of ['col1', 'col2', 'col3', 'params', 'shape', 'des', 'vital']) if (attrDogLo[k] && aL[k]) aL[k].array.set(attrDogLo[k].array.subarray(0, Math.min(dogLoCap, c) * aL[k].itemSize));
+    if (dogsLo) { sceneRoot.remove(dogsLo); dogsLo.dispose(); }
+    dogsLo = makeInst(dogGeoLo, c, aL, dogMat); attrDogLo = aL; sceneRoot.add(dogsLo);
+    const ids = new Int32Array(c); if (slotIdDogLo) ids.set(slotIdDogLo.subarray(0, Math.min(slotIdDogLo.length, c))); slotIdDogLo = ids;
+    dogLoCap = c;
+    return true;
+  } catch (e) { console.warn('dog instance grow failed', dogLoCap, e); return false; }
 }
 function updateWater(dt, now) { if (aq) aq.update(now, dt); }
 
@@ -351,7 +370,7 @@ try { setDeviceName(detectDeviceSync()); } catch (_) {}
 detectDevice().then(setDeviceName);
 
 /* ---------- physics worker ---------- */
-const worker = new Worker(new URL('./physics-worker.js?v=20261209130215', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./physics-worker.js?v=20261209134831', import.meta.url), { type: 'module' });
 let physReady = false, physVersion = '';
 function postW(m, tr) { worker.postMessage(m, tr || []); }
 function releaseSnap(m) {
@@ -411,13 +430,24 @@ function unitScale(id, m4, r) {
   return sc;
 }
 function writeLook(at, slot, id, swim, m4) {
-  const k = lookKind(id, m4);
+  let k = lookKind(id, m4);
+  const dog = isDogMeta(m4, id);
+  if (dog && m4 && ((m4[0] >> 2) & 1)) {
+    const aki = dogInfo(1);
+    k = { ...k, muzzle: aki.muzzle, earCode: aki.earCode, leg: aki.leg, tailCode: aki.tailCode, bodyL: aki.bodyL, chest: aki.chest, propW: aki.propW, c1: aki.c1, c2: aki.c2, c3: aki.c3, key: aki.key };
+  }
   _c.setHex(k.c1); at.col1.setXYZ(slot, _c.r, _c.g, _c.b);
   _c.setHex(k.c2); at.col2.setXYZ(slot, _c.r, _c.g, _c.b);
   _c.setHex(k.c3); at.col3.setXYZ(slot, _c.r, _c.g, _c.b);
-  at.params.setXYZW(slot, k.key, catFace(id, swim), catMotion(id, swim), k.accMask + 64 * k.accCol);
-  at.des.setXYZ(slot, k.sc, k.am, k.sd);
-  at.shape.setXYZW(slot, k.ear, k.tail, k.width, catPhase(id));
+  if (dog) {
+    at.params.setXYZW(slot, k.key, 0, 0, 1);
+    at.shape.setXYZW(slot, k.muzzle, k.earCode, k.leg, catPhase(id));
+    at.des.setXYZW(slot, k.bodyL, k.chest, k.tailCode, k.propW);
+  } else {
+    at.params.setXYZW(slot, k.key, catFace(id, swim), catMotion(id, swim), k.accMask + 64 * k.accCol);
+    at.des.setXYZ(slot, k.sc, k.am, k.sd);
+    at.shape.setXYZW(slot, k.ear, k.tail, k.width, catPhase(id));
+  }
   let pose = catPose(id);
   if (swim && (pose === 3 || pose === 19)) pose = pose === 3 ? 4 : 14; // 泳ぎ中はあおむけ・ふんぞりを使わない
   at.des.setW(slot, pose);
@@ -537,7 +567,7 @@ function applySnap(m) {
 }
 function writeWig(at, slot, pose, p) { at.setXYZ(slot, pose[p + 7], pose[p + 8], pose[p + 9]); }
 /** 描画の直前に1回だけ、最新の姿勢を GPU 用の配列に書く。見た目（色・顔など）は新しいねこの分だけ書く。 */
-let slotIdHi = null, slotIdLo = null, lodIdx = null, lodDist = null, lodArr = [];
+let slotIdHi = null, slotIdLo = null, slotIdDogHi = null, slotIdDogLo = null, lodIdx = null, lodDist = null, lodArr = [];
 function consumeSnap() {
   const m = snapPending; if (!m) return; snapPending = null;
   const n = m.n, pose = m.pose, r = M.r * 1.08, HI = hiActive();
@@ -575,9 +605,21 @@ function consumeSnap() {
   const meta = m.meta;
   if (!pickMeta || pickMeta.length < n * 4) pickMeta = new Uint8Array(Math.max(n * 4, 1024));
   if (meta) pickMeta.set(meta.subarray(0, n * 4));
-  const arrH = catsHi.instanceMatrix.array, arrL = catsLo.instanceMatrix.array, wH = attrHi.wig, wL = attrLo.wig;
-  lookHiDirty = false; lookLoDirty = false;
+  const catListHi = [], catListLo = [], dogListHi = [], dogListLo = [];
+  for (let i = 0; i < n; i++) {
+    const k = lodArr[i];
+    const dog = isDogMeta(m4of(meta, k), idOf(k));
+    const hi = i < hiN;
+    (dog ? (hi ? dogListHi : dogListLo) : (hi ? catListHi : catListLo)).push(k);
+  }
+  ensureDogLo(Math.max(8, dogListLo.length));
+  lookHiDirty = false; lookLoDirty = false; lookDogHiDirty = false; lookDogLoDirty = false;
   const applyLook = (attrs, slot, id, slots, m4) => {
+    if (isDogMeta(m4, id)) {
+      if (!slots || slots[slot] !== id) { writeLook(attrs, slot, id, true, m4); if (slots) slots[slot] = id; return true; }
+      writeVital(attrs, slot, m4);
+      return false;
+    }
     const sh = showMap.get(id);
     const wasShow = (showPrev.get(id)?.ph || 0) >= 1;
     if (sh && sh.ph === 2) {
@@ -598,25 +640,36 @@ function consumeSnap() {
     writeVital(attrs, slot, m4);
     return false;
   };
-  for (let s = 0; s < hiN; s++) {
-    const k = lodArr[s], id = idOf(k), p = k * 10, sh0 = showMap.get(id), m4 = m4of(meta, k);
-    const over = isOverlay(sh0, pose[p + 2]);
-    const sc = unitScale(id, m4, r) * (sh0 && sh0.ph === 2 ? 1.18 : 1) * (over ? 0.001 : 1);
-    if (applyLook(attrHi, s, id, slotIdHi, m4)) lookHiDirty = true;
-    writeMatrix(arrH, s, pose, p, sc, !(m4 && ((m4[0] >> 1) & 1))); writeWig(wH, s, pose, p);
-    const sh = showMap.get(id);
-    if (sh && sh.ph === 2 && showPrev.get(id)?.ph !== 2) {
-      const scr = screenOfCat(k); if (scr) fx.popTap(scr.x, scr.y, sh.kind === 4 ? '♡' : (sh.kind === 0 ? '♪' : '♡'));
+  const fill = (list, mesh, attrs, slots, lookFlag) => {
+    if (!mesh || !attrs) return;
+    const arr = mesh.instanceMatrix.array;
+    for (let s = 0; s < list.length; s++) {
+      const k = list[s], id = idOf(k), p = k * 10, sh0 = showMap.get(id), m4 = m4of(meta, k);
+      const dog = isDogMeta(m4, id);
+      const over = !dog && isOverlay(sh0, pose[p + 2]);
+      const sc = unitScale(id, m4, r) * (sh0 && sh0.ph === 2 ? 1.18 : 1) * (over ? 0.001 : 1);
+      if (applyLook(attrs, s, id, slots, m4)) {
+        if (lookFlag === 'hi') lookHiDirty = true;
+        else if (lookFlag === 'lo') lookLoDirty = true;
+        else if (lookFlag === 'dhi') lookDogHiDirty = true;
+        else lookDogLoDirty = true;
+      }
+      writeMatrix(arr, s, pose, p, sc, !(m4 && ((m4[0] >> 1) & 1)));
+      writeWig(attrs.wig, s, pose, p);
+      if (!dog && lookFlag === 'hi') {
+        const sh = showMap.get(id);
+        if (sh && sh.ph === 2 && showPrev.get(id)?.ph !== 2) {
+          const scr = screenOfCat(k); if (scr) fx.popTap(scr.x, scr.y, sh.kind === 4 ? '♡' : (sh.kind === 0 ? '♪' : '♡'));
+        }
+      }
     }
-  }
-  for (let s = 0; s < loN; s++) {
-    const k = lodArr[hiN + s], id = idOf(k), p = k * 10, sh0 = showMap.get(id), m4 = m4of(meta, k);
-    const over = isOverlay(sh0, pose[p + 2]);
-    const sc = unitScale(id, m4, r) * (sh0 && sh0.ph === 2 ? 1.18 : 1) * (over ? 0.001 : 1);
-    if (applyLook(attrLo, s, id, slotIdLo, m4)) lookLoDirty = true;
-    writeMatrix(arrL, s, pose, p, sc, !(m4 && ((m4[0] >> 1) & 1))); writeWig(wL, s, pose, p);
-  }
-  catsHi.count = hiN; catsLo.count = loN; snapN = n; snapDirty = true;
+    mesh.count = list.length;
+  };
+  fill(catListHi, catsHi, attrHi, slotIdHi, 'hi');
+  fill(catListLo, catsLo, attrLo, slotIdLo, 'lo');
+  fill(dogListHi, dogsHi, attrDogHi, slotIdDogHi, 'dhi');
+  fill(dogListLo, dogsLo, attrDogLo, slotIdDogLo, 'dlo');
+  snapN = n; snapDirty = true;
   lookN = n; shownN = n;
   writeShowOverlay(n, pose, idOf, r, cx, cy, cz, isOverlay, meta);
   if (combatFx) combatFx.syncBars(pose, meta, n, lodArr);
@@ -682,7 +735,7 @@ function writeShowOverlay(n, pose, idOf, r, cx, cy, cz, isOverlay, meta) {
   catsShow.count = s;
   showLookDirty = s > 0;
 }
-let lookDirty = false, lookFrom = 0, lookTo = 0, lookHiDirty = false, lookLoDirty = false, showLookDirty = false;
+let lookDirty = false, lookFrom = 0, lookTo = 0, lookHiDirty = false, lookLoDirty = false, lookDogHiDirty = false, lookDogLoDirty = false, showLookDirty = false;
 function flushOne(mesh, attrs, count) {
   if (!mesh || !count) { if (mesh) mesh.count = 0; return; }
   mesh.instanceMatrix.clearUpdateRanges(); mesh.instanceMatrix.addUpdateRange(0, count * 16); mesh.instanceMatrix.needsUpdate = true;
@@ -701,18 +754,22 @@ function flushInstances() {
     snapDirty = false;
     flushOne(catsHi, attrHi, catsHi.count);
     flushOne(catsLo, attrLo, catsLo ? catsLo.count : 0);
+    if (dogsHi) flushOne(dogsHi, attrDogHi, dogsHi.count);
+    if (dogsLo) flushOne(dogsLo, attrDogLo, dogsLo.count);
     if (catsShow) flushOne(catsShow, attrShow, catsShow.count);
   }
-  if ((lookHiDirty || lookLoDirty || showLookDirty) && catsHi) {
+  if ((lookHiDirty || lookLoDirty || lookDogHiDirty || lookDogLoDirty || showLookDirty) && catsHi) {
     if (lookHiDirty) flushLook(attrHi, 0, catsHi.count);
     if (lookLoDirty && catsLo) flushLook(attrLo, 0, catsLo.count);
+    if (lookDogHiDirty && dogsHi) flushLook(attrDogHi, 0, dogsHi.count);
+    if (lookDogLoDirty && dogsLo) flushLook(attrDogLo, 0, dogsLo.count);
     if (showLookDirty && catsShow) flushLook(attrShow, 0, catsShow.count);
-    lookHiDirty = lookLoDirty = showLookDirty = false;
+    lookHiDirty = lookLoDirty = lookDogHiDirty = lookDogLoDirty = showLookDirty = false;
   }
 }
 function clearCats() {
   if (snapPending) { releaseSnap(snapPending); snapPending = null; }
-  if (catsHi) catsHi.count = 0; if (catsLo) catsLo.count = 0; if (catsShow) catsShow.count = 0; lookN = 0; shownN = 0; snapN = 0; pickN = 0; showMap = new Map(); showPrev = new Map();
+  if (catsHi) catsHi.count = 0; if (catsLo) catsLo.count = 0; if (dogsHi) dogsHi.count = 0; if (dogsLo) dogsLo.count = 0; if (catsShow) catsShow.count = 0; lookN = 0; shownN = 0; snapN = 0; pickN = 0; showMap = new Map(); showPrev = new Map();
 }
 
 /* ---------- input: move the 猫出し / tap a cat ---------- */
@@ -1176,6 +1233,7 @@ function loop() {
   let left = RUN_SEC;
   if (state === 'run') { left = Math.max(0, RUN_SEC - (performance.now() - runStart) / 1000); fpsSum += Math.min(1 / dt, 1000); fpsSamples++; } // timer = real wall clock
   catMat.uniforms.uTime.value = now / 1000; catMat.uniforms.uAnimFrom.value = posePreviewIdx >= 0 ? 1e6 : 0;
+  dogMat.uniforms.uTime.value = now / 1000;
   if (combatFx) {
     combatFx.update(dt);
     if (posePreviewIdx < 0 && camHold.lengthSq() > 1) stageCamera();
