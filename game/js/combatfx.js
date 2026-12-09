@@ -70,9 +70,46 @@ export function createCombatFx(scene, camera) {
     scene.add(m);
     slashes.push({ m, life: 0, max: 0.22 });
   }
+  const elemFrag = /* glsl */`
+    varying vec2 vUv; varying vec3 vP;
+    uniform float uTime; uniform float uKind; uniform float uOp;
+    void main(){
+      float k = uKind;
+      float r = length(vP);
+      vec3 col = vec3(1.0, 0.4, 0.05);
+      float a = smoothstep(0.85, 0.15, r);
+      if (k < 3.5) {
+        col = mix(vec3(1.0, 0.92, 0.25), vec3(0.95, 0.18, 0.0), smoothstep(0.05, 0.45, r));
+        col = mix(col, vec3(0.45, 0.05, 0.0), smoothstep(0.4, 0.8, r));
+        a *= 0.75 + 0.25 * sin(uTime * 18.0 + vP.y * 12.0);
+      } else if (k < 4.5) {
+        col = mix(vec3(0.55, 0.9, 1.0), vec3(0.15, 0.35, 0.95), smoothstep(0.1, 0.6, r));
+        a *= step(0.08, abs(fract(vP.y * 4.0 + uTime) - 0.5));
+      } else if (k < 5.5) {
+        float flick = 0.65 + 0.35 * step(0.5, fract(uTime * 24.0 + vUv.x * 3.0));
+        col = mix(vec3(0.35, 0.15, 0.85), vec3(0.45, 0.9, 1.0), smoothstep(0.25, 0.0, abs(vP.x)));
+        a *= flick * smoothstep(0.7, 0.05, abs(vP.x));
+      } else if (k < 6.5) {
+        col = mix(vec3(0.55, 0.32, 0.12), vec3(0.85, 0.45, 0.1), vUv.y);
+        a *= smoothstep(0.8, 0.2, r);
+      } else if (k < 7.5) {
+        col = mix(vec3(0.15, 0.0, 0.2), vec3(0.62, 0.15, 0.95), smoothstep(0.0, 0.7, r));
+        a *= 0.8 + 0.2 * sin(uTime * 10.0 + r * 8.0);
+      } else if (k < 8.5) {
+        col = mix(vec3(0.1, 0.85, 0.35), vec3(0.7, 1.0, 0.4), smoothstep(0.2, 0.7, vUv.y));
+        a *= 0.7 + 0.3 * sin(uTime * 12.0 + vP.x * 9.0);
+      } else {
+        col = mix(vec3(0.95, 0.75, 0.2), vec3(1.0, 0.45, 0.55), vUv.y);
+        a *= 0.85;
+      }
+      if (a < 0.04) discard;
+      gl_FragColor = vec4(col * uOp, a * uOp);
+    }`;
+  const elemVert = 'varying vec2 vUv; varying vec3 vP; void main(){ vUv=uv; vP=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }';
   const shots = [];
   for (let i = 0; i < 22; i++) {
-    const m = new THREE.Mesh(geos[3], softMat(0xff4d1a));
+    const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uTime: { value: 0 }, uKind: { value: 3 }, uOp: { value: 0.85 } }, vertexShader: elemVert, fragmentShader: elemFrag });
+    const m = new THREE.Mesh(geos[3], mat);
     m.visible = false; m.frustumCulled = false; m.renderOrder = 6;
     scene.add(m);
     shots.push({ m, life: 0, dur: 0.36, ax: 0, ay: 0, az: 0, bx: 0, by: 0, bz: 0, kind: 3, boss: 0 });
@@ -169,8 +206,7 @@ export function createCombatFx(scene, camera) {
     const m = s.m;
     const g = geos[kind] || geos[3];
     if (m.geometry !== g) m.geometry = g;
-    m.material.color.setHex(cols[kind] || 0xffffff);
-    m.material.opacity = 1;
+    if (m.material.uniforms) { m.material.uniforms.uKind.value = kind; m.material.uniforms.uOp.value = boss ? 0.9 : 0.75; }
     m.position.set(x, y, z);
     m.lookAt(x2, y2, z2);
     const sc = boss ? 4.2 : 2.6;
@@ -185,7 +221,7 @@ export function createCombatFx(scene, camera) {
     const s = freeSlot(sparks);
     const m = s.m;
     m.position.set(x, y, z);
-    m.material.color.setHex(cols[kind] || 0xffffff);
+    m.material.color.setHex(cols[kind] || 0xff5a00);
     m.material.opacity = 1;
     m.scale.setScalar(boss ? 3.4 : 2.2);
     m.visible = true;
@@ -347,7 +383,8 @@ export function createCombatFx(scene, camera) {
         s.life -= dt;
         const u = 1 - Math.max(0, s.life / s.dur);
         s.m.position.set(s.ax + (s.bx - s.ax) * u, s.ay + (s.by - s.ay) * u, s.az + (s.bz - s.az) * u);
-        s.m.material.opacity = Math.min(0.72, s.life < 0.08 ? s.life / 0.08 : 0.72);
+        if (s.m.material.uniforms) s.m.material.uniforms.uTime.value = performance.now() * 0.001;
+        if (s.m.material.uniforms) s.m.material.uniforms.uOp.value = Math.min(0.85, s.life < 0.08 ? s.life / 0.08 : 0.8);
         if (s.kind === 8 || s.kind === 9) {
           s.m.quaternion.copy(camera.quaternion);
           s.m.scale.setScalar(Math.min(3.2, (s.boss ? 2.2 : 1.4) * (0.6 + u * 0.8)));
