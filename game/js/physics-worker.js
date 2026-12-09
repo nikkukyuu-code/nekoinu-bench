@@ -1,8 +1,8 @@
 // 猫ベンチ — 泳ぎ専用 Web Worker。描画とは別スレッドで、ねこの泳ぎを固定 1/60 秒ステップで計算する。
 // ねこは猫出しの出口から空中に出て水面まで落ちる。出す間隔はメインスレッドが測った描画FPSに合わせて送ってくる。
 // 計算が実時間に遅れそうなときはこちらでも間隔を広げる（動きがスローモーションにならないように）。
-import { createSim, catKind, DT } from './physics-core.js?v=20261209144447';
-import { dogKind } from './dogs.js?v=20261209144447';
+import { createSim, catKind, DT } from './physics-core.js?v=20261209145649';
+import { dogKind } from './dogs.js?v=20261209145649';
 
 const RUN_MS = 60000, SNAP_MS = 16;
 let sim = null, mode = 'idle'; // idle | demo | run | settle

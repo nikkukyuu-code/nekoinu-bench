@@ -1,23 +1,23 @@
 // 猫ベンチ — 3D ねこ注ぎベンチマーク (three.js 描画 + 猫出しからの落下と水中の泳ぎを Web Worker で計算)
 import * as THREE from './vendor/three.module.min.js';
-import { catKind, catFace, catMotion, catPhase, OPEN_R, OPEN_Y, SKY_PAD, bucketYOf, worldDims, oceanSurface, SWIM_TYPES, swimTypeOf } from './physics-core.js?v=20261209144447';
-import { buildUnderwater, U as WU } from './underwater.js?v=20261209144447';
-import { createQuality, parseForcedTier, TIERS } from './quality.js?v=20261209144447';
-import { createPost } from './post.js?v=20261209144447';
-import { BUILD_TIME } from './version.js?v=20261209144447';
-import { DESIGN_N } from './designs.js?v=20261209144447';
-import { pickShowPose, pruneShowPoses, showPoseName, uiLang, evalShowPose, composeShow, showPoseDef, dbg as poseDbg, SHOW_POSE_N } from './showposes.js?v=20261209144447';
-import { kindInfo, makeFaceAtlas, makeCatGeometry, makeCatMaterial, FACES, MOTIONS, POSES, catPose } from './cats.js?v=20261209144447';
-import { dogInfo, dogKind, dogScale, fighterScale, DOG_N } from './dogs.js?v=20261209144447';
-import { makeDogGeometry, makeDogMaterial } from './dogmesh.js?v=20261209144447';
-import { JOBS, FIGHT_MOTIONS, jobOf, motionOf, shouldSpawnBoss, BOSS_SCALE } from './fight.js?v=20261209144447';
-import { createCombatFx } from './combatfx.js?v=20261209144447';
-import * as fx from './fx.js?v=20261209144447';
-import { detectDevice, detectDeviceSync, parseDeviceLine, friendlyDeviceLabel, isMobileLike, deviceClass, canRankMode, RANK_LOCK_MSG } from './device.js?v=20261209144447';
-import * as rank from './rank.js?v=20261209144447';
-import { createBoost, BOOST_FPS } from './boost.js?v=20261209144447';
-import { createBoostFx } from './boostfx.js?v=20261209144447';
-import { createPace, PACE_TARGET, PACE_FLOOR, rateMaxOf } from './pace.js?v=20261209144447';
+import { catKind, catFace, catMotion, catPhase, OPEN_R, OPEN_Y, SKY_PAD, bucketYOf, worldDims, oceanSurface, SWIM_TYPES, swimTypeOf } from './physics-core.js?v=20261209145649';
+import { buildUnderwater, U as WU } from './underwater.js?v=20261209145649';
+import { createQuality, parseForcedTier, TIERS } from './quality.js?v=20261209145649';
+import { createPost } from './post.js?v=20261209145649';
+import { BUILD_TIME } from './version.js?v=20261209145649';
+import { DESIGN_N } from './designs.js?v=20261209145649';
+import { pickShowPose, pruneShowPoses, showPoseName, uiLang, evalShowPose, composeShow, showPoseDef, dbg as poseDbg, SHOW_POSE_N } from './showposes.js?v=20261209145649';
+import { kindInfo, makeFaceAtlas, makeCatGeometry, makeCatMaterial, FACES, MOTIONS, POSES, catPose } from './cats.js?v=20261209145649';
+import { dogInfo, dogKind, dogScale, fighterScale, DOG_N } from './dogs.js?v=20261209145649';
+import { makeDogGeometry, makeDogMaterial } from './dogmesh.js?v=20261209145649';
+import { JOBS, FIGHT_MOTIONS, jobOf, motionOf, shouldSpawnBoss, BOSS_SCALE } from './fight.js?v=20261209145649';
+import { createCombatFx } from './combatfx.js?v=20261209145649';
+import * as fx from './fx.js?v=20261209145649';
+import { detectDevice, detectDeviceSync, parseDeviceLine, friendlyDeviceLabel, isMobileLike, deviceClass, canRankMode, RANK_LOCK_MSG } from './device.js?v=20261209145649';
+import * as rank from './rank.js?v=20261209145649';
+import { createBoost, BOOST_FPS } from './boost.js?v=20261209145649';
+import { createBoostFx } from './boostfx.js?v=20261209145649';
+import { createPace, PACE_TARGET, PACE_FLOOR, rateMaxOf } from './pace.js?v=20261209145649';
 
 const $ = (id) => document.getElementById(id);
 const RUN_SEC = 60;
@@ -370,7 +370,7 @@ try { setDeviceName(detectDeviceSync()); } catch (_) {}
 detectDevice().then(setDeviceName);
 
 /* ---------- physics worker ---------- */
-const worker = new Worker(new URL('./physics-worker.js?v=20261209144447', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./physics-worker.js?v=20261209145649', import.meta.url), { type: 'module' });
 let physReady = false, physVersion = '';
 function postW(m, tr) { worker.postMessage(m, tr || []); }
 function releaseSnap(m) {
@@ -403,8 +403,7 @@ function writeVital(at, slot, m4) {
     species = b0 & 1;
     const ko = (b0 >> 1) & 1, boss = (b0 >> 2) & 1, atk = (b0 >> 3) & 1, flash = (b0 >> 4) & 1, buff = (b0 >> 5) & 1, ice = (b0 >> 6) & 1;
     job = m4[1] | 0;
-    const form = (b0 >> 7) & 1;
-    w = (m4[2] | 0) + ko * 32 + boss * 64 + atk * 128 + flash * 256 + buff * 512 + ice * 1024 + form * 2048;
+    w = (m4[2] | 0) + ko * 32 + boss * 64 + atk * 128 + flash * 256 + buff * 512 + ice * 1024;
     hp = (m4[3] | 0) / 255;
   }
   at.vital.setXYZW(slot, species, hp, job, w);
@@ -422,11 +421,9 @@ function lookKind(id, m4) {
 }
 function unitScale(id, m4, r) {
   const boss = m4 && ((m4[0] >> 2) & 1);
-  const form = m4 && ((m4[0] >> 7) & 1);
   const dog = isDogMeta(m4, id);
   let sc = boss ? r * (dog ? dogScale(id) : 1) : r * fighterScale(id, dog);
-  if (boss) sc *= BOSS_SCALE * (form ? 1.18 : 1);
-  else if (form) sc *= 1.62;
+  if (boss) sc *= BOSS_SCALE;
   return sc;
 }
 function writeLook(at, slot, id, swim, m4) {

@@ -1,7 +1,7 @@
 // 犬の共有メッシュ。球ではなく、先細りの筒・箱・錐で胴・首・頭・マズル・鼻・耳・脚・尾を組む。
 // 犬種差はインスタンス属性で、頂点シェーダーがマズルの長さ・耳の折れ・脚の長さ・尾の巻きを変える。
 import * as THREE from './vendor/three.module.min.js';
-import { NOISE_GLSL, WATERFOG_GLSL, CAUSTIC_GLSL } from './waterlib.js?v=20261209144447';
+import { NOISE_GLSL, WATERFOG_GLSL, CAUSTIC_GLSL } from './waterlib.js?v=20261209145649';
 
 function merge(list) {
   let nv = 0, ni = 0;
@@ -115,7 +115,7 @@ attribute vec4 aVital;
 uniform float uTime;
 varying vec3 vN; varying vec3 vObj; varying vec3 vC1; varying vec3 vC2; varying vec3 vC3;
 varying vec2 vUv; varying float vPart; varying float vPat; varying vec3 vView;
-varying float vFogDepth; varying vec3 vWP; varying float vKo; varying float vForm;
+varying float vFogDepth; varying vec3 vWP; varying float vKo;
 varying float vJob; varying float vBoss; varying float vHp;
 mat2 rot(float a){ float c=cos(a), s=sin(a); return mat2(c,-s,s,c); }
 void main(){
@@ -125,7 +125,6 @@ void main(){
   float ko = step(0.5, mod(floor(bits / 32.0), 2.0));
   float boss = step(0.5, mod(floor(bits / 64.0), 2.0));
   float atk = step(0.5, mod(floor(bits / 128.0), 2.0));
-  float form = step(0.5, mod(floor(bits / 2048.0), 2.0));
   float jobf = clamp(aVital.z, 0.0, 9.0);
   float muzzle = aShape.x;
   float earCode = aShape.y;
@@ -226,21 +225,11 @@ void main(){
     }
     if (beard > 0.5 && part > 3.5 && part < 4.5) p.y -= 0.06;
     if (gear && hide < 0.5) {
-      if (part < 20.5) {
-        p.x *= 0.72;
-        if (form > 0.5) { p.y = 1.38 + (p.y - 1.38) * 1.85; p.y += 0.16; }
-      }
-      if (part > 21.5 && part < 23.5 && form > 0.5) {
-        vec3 c = vec3(sign(p.x) * 0.32, 1.02, 0.12);
-        p = c + (p - c) * 1.85;
-      }
-      if (part > 23.5 && part < 24.5) {
-        p.x *= form > 0.5 ? 1.25 : 0.85;
-        if (form > 0.5) p.y = 0.55 + (p.y - 0.55) * 1.45;
-      }
+      if (part < 20.5) p.x *= 0.72;
+      if (part > 23.5 && part < 24.5) p.x *= 0.85;
     }
     if (weap && hide < 0.5) {
-      p *= 1.0 + form * 0.28 + boss * 0.1;
+      p *= 1.0 + boss * 0.1;
       if (atk > 0.5) p.xy = rot(sin(uTime * 7.0) * 0.35) * p.xy;
     }
   }
@@ -253,7 +242,7 @@ void main(){
   vObj = position;
   vPart = part; vPat = aParams.x; vUv = uv;
   vC1 = aCol1; vC2 = aCol2; vC3 = aCol3;
-  vKo = ko; vForm = form; vJob = jobf; vBoss = boss; vHp = aVital.y;
+  vKo = ko; vJob = jobf; vBoss = boss; vHp = aVital.y;
   vec4 wp = modelMatrix * instanceMatrix * vec4(p, 1.0);
   vec4 mv = viewMatrix * wp;
   vN = normalize(normalMatrix * mat3(instanceMatrix) * n);
@@ -267,7 +256,7 @@ precision highp float;
 uniform vec3 fogColor; uniform float fogNear; uniform float fogFar; uniform float uTime; uniform float uOcean;
 varying vec3 vN; varying vec3 vObj; varying vec3 vC1; varying vec3 vC2; varying vec3 vC3;
 varying vec2 vUv; varying float vPart; varying float vPat; varying vec3 vView;
-varying float vFogDepth; varying vec3 vWP; varying float vKo; varying float vForm;
+varying float vFogDepth; varying vec3 vWP; varying float vKo;
 varying float vJob; varying float vBoss; varying float vHp;
 ${WATERFOG_GLSL}
 void main(){
@@ -312,7 +301,6 @@ void main(){
     vec3 ec = vec3(part == 6 ? -0.13 : 0.13, 1.32, 0.4);
     float pup = smoothstep(0.045, 0.02, length((p - ec).xy));
     col = mix(vec3(0.95, 0.93, 0.88), vec3(0.04, 0.03, 0.03), pup);
-    if (vForm > 0.5) col = mix(col, vec3(0.35, 0.72, 1.0), 0.72);
   }
   if (part >= 20 && part <= 24) {
     vec3 team = vC3.r + vC3.g + vC3.b > 2.2 ? vec3(1.0, 0.32, 0.02) : vec3(1.0, 0.32, 0.02);
@@ -334,16 +322,11 @@ void main(){
     else if (j > 4.5 && j < 5.5) glow = vec3(0.45, 1.0, 0.45);
     else if (j > 2.5 && j < 3.5 || j > 6.5 && j < 7.5) glow = vec3(0.72, 0.35, 1.0);
     c = mix(vec3(0.18, 0.19, 0.22), glow, 0.35 + 0.4 * smoothstep(0.2, 0.85, abs(vUv.x - 0.5) * 2.0));
-    if (vForm > 0.5) c += glow * step(0.82, fract(vUv.y * 7.0)) * 1.15;
   }
   if (part >= 20 && part <= 24) {
     vec3 team = vec3(0.12, 0.42, 1.0);
     float lit = 0.4 + 0.75 * wrap;
-    c = mix(vec3(0.1, 0.12, 0.16), team, vForm > 0.5 ? 0.82 : 0.48) * lit;
-    if (vForm > 0.5) c += team * pow(1.0 - ndv, 2.0) * 0.65;
-  }
-  if (vForm > 0.5 && vKo < 0.5 && part < 20) {
-    c += vec3(0.2, 0.5, 1.0) * pow(1.0 - ndv, 2.2) * 0.42;
+    c = mix(vec3(0.1, 0.12, 0.16), team, 0.48) * lit;
   }
   float spec = pow(max(dot(reflect(-L, n), v), 0.0), part >= 25 ? 36.0 : 28.0) * (part >= 20 ? 0.18 : 0.05);
   gl_FragColor = vec4(c + spec * vec3(1.0, 0.95, 0.85), 1.0);
