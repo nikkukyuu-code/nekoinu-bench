@@ -28,6 +28,10 @@ export function createCombatFx(scene, camera) {
     8: new THREE.RingGeometry(0.08, 0.22, 14),
     9: new THREE.RingGeometry(0.06, 0.2, 12),
   };
+  const elemTrail = (elem, team) => {
+    const hex = [0, 0xff4a12, 0x3ec8ff, 0x9a4bff, 0xc47a32, 0x6a32c8, 0xffc14a, 0xffd36a, 0x3ddea0, 0xff7ab8];
+    return hex[elem] || (team ? 0x3aa0ff : 0xff6a1a);
+  };
   const cols = {
     0: 0xffb000, 1: 0xff5a00, 2: 0x3ecbff, 3: 0xff2a00, 4: 0x4ad8ff, 5: 0xffe000,
     6: 0xffc400, 7: 0xd24bff, 8: 0x39ff6a, 9: 0xff46c8,
@@ -193,8 +197,8 @@ export function createCombatFx(scene, camera) {
     m.position.set((x + x2) * 0.5, (y + y2) * 0.5 + 0.25, (z + z2) * 0.5);
     m.quaternion.copy(camera.quaternion);
     m.rotateZ(Math.atan2(x2 - x, 0.4) + (boss ? 0.4 : -0.6));
-    const sc = boss ? 2.2 : 1.45;
-    m.scale.set(sc, sc * 1.15, 1);
+    const sc = boss ? 2.05 : 1.55;
+    m.scale.set(sc, sc * 0.42, 1);
     m.material.color.setHex(tint != null ? tint : (team ? 0x3ec0ff : 0xff3d00));
     m.material.opacity = 1;
     m.visible = true;
@@ -331,7 +335,7 @@ export function createCombatFx(scene, camera) {
         const x = arr[o + 1], y = arr[o + 2], z = arr[o + 3];
         const x2 = arr[o + 4], y2 = arr[o + 5], z2 = arr[o + 6];
         const info = packDecode(arr[o + 7]);
-        if (type === 1) slash(x, y, z, x2, y2, z2, info.boss, info.team);
+        if (type === 1) slash(x, y, z, x2, y2, z2, info.boss, info.team, elemTrail(info.elem, info.team));
         else if (type === 2) shot(x, y, z, x2, y2, z2, info.elem || 3, info.boss);
         else if (type === 7) slash(x, y + 0.1, z, x2, y2 + 0.1, z2, info.boss, 1, 0x1a8cff);
         else if (type === 4) {
@@ -481,10 +485,10 @@ export function createCombatFx(scene, camera) {
       for (let i = 0; i < cnt; i++) {
         const it = picked[i];
         const p = it.k * 10;
-        const lift = it.boss ? 1.45 : 0.48;
+        const lift = it.boss ? 1.55 : it.team ? 0.78 : 0.38;
         dummy.position.set(pose[p], pose[p + 1] + lift, pose[p + 2]);
         dummy.quaternion.copy(camera.quaternion);
-        dummy.scale.set(it.boss ? 2.4 : 1, it.boss ? 1.7 : 1, 1);
+        dummy.scale.set(it.boss ? 2.4 : it.team ? 1.05 : 0.52, it.boss ? 1.7 : it.team ? 1 : 0.55, 1);
         dummy.updateMatrix();
         bars.setMatrixAt(i, dummy.matrix);
         aFill.setX(i, it.hp);

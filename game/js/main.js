@@ -1,22 +1,22 @@
 // 猫ベンチ — 3D ねこ注ぎベンチマーク (three.js 描画 + 猫出しからの落下と水中の泳ぎを Web Worker で計算)
 import * as THREE from './vendor/three.module.min.js';
-import { catKind, catFace, catMotion, catPhase, catScale, OPEN_R, OPEN_Y, SKY_PAD, bucketYOf, worldDims, oceanSurface, SWIM_TYPES, swimTypeOf } from './physics-core.js?v=20261209124503';
-import { buildUnderwater, U as WU } from './underwater.js?v=20261209124503';
-import { createQuality, parseForcedTier, TIERS } from './quality.js?v=20261209124503';
-import { createPost } from './post.js?v=20261209124503';
-import { BUILD_TIME } from './version.js?v=20261209124503';
-import { DESIGN_N } from './designs.js?v=20261209124503';
-import { pickShowPose, pruneShowPoses, showPoseName, uiLang, evalShowPose, composeShow, showPoseDef, dbg as poseDbg, SHOW_POSE_N } from './showposes.js?v=20261209124503';
-import { kindInfo, makeFaceAtlas, makeCatGeometry, makeCatMaterial, FACES, MOTIONS, POSES, catPose } from './cats.js?v=20261209124503';
-import { dogInfo, dogKind, dogScale, DOG_N } from './dogs.js?v=20261209124503';
-import { JOBS, FIGHT_MOTIONS, jobOf, motionOf, shouldSpawnBoss, BOSS_SCALE } from './fight.js?v=20261209124503';
-import { createCombatFx } from './combatfx.js?v=20261209124503';
-import * as fx from './fx.js?v=20261209124503';
-import { detectDevice, detectDeviceSync, parseDeviceLine, friendlyDeviceLabel, isMobileLike, deviceClass, canRankMode, RANK_LOCK_MSG } from './device.js?v=20261209124503';
-import * as rank from './rank.js?v=20261209124503';
-import { createBoost, BOOST_FPS } from './boost.js?v=20261209124503';
-import { createBoostFx } from './boostfx.js?v=20261209124503';
-import { createPace, PACE_TARGET, PACE_FLOOR, rateMaxOf } from './pace.js?v=20261209124503';
+import { catKind, catFace, catMotion, catPhase, OPEN_R, OPEN_Y, SKY_PAD, bucketYOf, worldDims, oceanSurface, SWIM_TYPES, swimTypeOf } from './physics-core.js?v=20261209130215';
+import { buildUnderwater, U as WU } from './underwater.js?v=20261209130215';
+import { createQuality, parseForcedTier, TIERS } from './quality.js?v=20261209130215';
+import { createPost } from './post.js?v=20261209130215';
+import { BUILD_TIME } from './version.js?v=20261209130215';
+import { DESIGN_N } from './designs.js?v=20261209130215';
+import { pickShowPose, pruneShowPoses, showPoseName, uiLang, evalShowPose, composeShow, showPoseDef, dbg as poseDbg, SHOW_POSE_N } from './showposes.js?v=20261209130215';
+import { kindInfo, makeFaceAtlas, makeCatGeometry, makeCatMaterial, FACES, MOTIONS, POSES, catPose } from './cats.js?v=20261209130215';
+import { dogInfo, dogKind, fighterScale, DOG_N } from './dogs.js?v=20261209130215';
+import { JOBS, FIGHT_MOTIONS, jobOf, motionOf, shouldSpawnBoss, BOSS_SCALE } from './fight.js?v=20261209130215';
+import { createCombatFx } from './combatfx.js?v=20261209130215';
+import * as fx from './fx.js?v=20261209130215';
+import { detectDevice, detectDeviceSync, parseDeviceLine, friendlyDeviceLabel, isMobileLike, deviceClass, canRankMode, RANK_LOCK_MSG } from './device.js?v=20261209130215';
+import * as rank from './rank.js?v=20261209130215';
+import { createBoost, BOOST_FPS } from './boost.js?v=20261209130215';
+import { createBoostFx } from './boostfx.js?v=20261209130215';
+import { createPace, PACE_TARGET, PACE_FLOOR, rateMaxOf } from './pace.js?v=20261209130215';
 
 const $ = (id) => document.getElementById(id);
 const RUN_SEC = 60;
@@ -351,7 +351,7 @@ try { setDeviceName(detectDeviceSync()); } catch (_) {}
 detectDevice().then(setDeviceName);
 
 /* ---------- physics worker ---------- */
-const worker = new Worker(new URL('./physics-worker.js?v=20261209124503', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./physics-worker.js?v=20261209130215', import.meta.url), { type: 'module' });
 let physReady = false, physVersion = '';
 function postW(m, tr) { worker.postMessage(m, tr || []); }
 function releaseSnap(m) {
@@ -395,11 +395,17 @@ function m4of(meta, k) {
   return meta.subarray(k * 4, k * 4 + 4);
 }
 function isDogMeta(m4, id) { return m4 ? ((m4[0] & 1) === 1) : ((id & 1) === 0); }
-function lookKind(id, m4) { return isDogMeta(m4, id) ? dogInfo(dogKind(id)) : kindInfo(catKind(id)); }
+function lookKind(id, m4) {
+  const coat = kindInfo(catKind(id));
+  if (!isDogMeta(m4, id)) return coat;
+  const shape = dogInfo(dogKind(id));
+  return { ...coat, name: shape.name, label: shape.label, family: '犬', ear: shape.ear, tail: shape.tail, width: shape.width };
+}
 function unitScale(id, m4, r) {
-  let sc = r * (isDogMeta(m4, id) ? dogScale(id) : catScale(id));
   const boss = m4 && ((m4[0] >> 2) & 1);
   const form = m4 && ((m4[0] >> 7) & 1);
+  const dog = isDogMeta(m4, id);
+  let sc = r * (boss && !dog ? 1 : fighterScale(id, dog));
   if (boss) sc *= BOSS_SCALE * (form ? 1.18 : 1);
   else if (form) sc *= 1.34;
   return sc;
