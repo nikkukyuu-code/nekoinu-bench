@@ -5,7 +5,7 @@ export const SPELL_N = 100;
 const ROW = (school, fx, elem, heal, names) => names.map((name) => ({ school, fx, elem, heal, name }));
 
 const ROWS = [
-  ROW('fire', 5, 3, 0, ['ファイア', 'ファイジャ', 'メラ', 'メラゾーマ', '炎槍', '火炎球', '紅蓮弾', 'バーニング']),
+  ROW('fire', 5, 3, 0, ['ファイア', 'ファイジャ', 'メラ', 'メラゾーマ', '炎槍', '火炎球', '業火', 'バーニング']),
   ROW('ice', 5, 4, 0, ['ブリザド', 'ブリザジャ', 'ヒャド', 'ヒャダルコ', '氷槍', '氷結弾', 'フロスト', '絶対零度']),
   ROW('thunder', 8, 5, 0, ['サンダー', 'サンダガ', 'ギラ', 'ベギラマ', '雷槍', '稲妻', 'プラズマ', '雷雨']),
   ROW('wind', 4, 2, 0, ['エアロ', 'エアロガ', 'バギ', 'バギクロス', '風刃', '突風', '竜巻', 'カマイタチ']),
@@ -36,7 +36,14 @@ for (const row of ROWS) {
       freeze: sp.school === 'ice' || sp.school === 'water' ? 1 : 0,
       burn: sp.school === 'fire' ? 1 : 0,
       big: i >= 6 || sp.name === 'メテオ' || sp.name === '終焉門' || sp.name === 'イオナズン' ? 1 : 0,
+      hell: sp.name === '業火' ? 1 : 0,
     });
+    if (sp.name === '業火') {
+      const last = SPELLS[SPELLS.length - 1];
+      last.dmg = 1.7;
+      last.aoe = 1.45;
+      last.big = 1;
+    }
   });
 }
 if (SPELLS.length !== SPELL_N) throw new Error('spell count ' + SPELLS.length);

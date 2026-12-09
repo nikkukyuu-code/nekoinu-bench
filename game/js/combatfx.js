@@ -1,6 +1,7 @@
 // 猫VS犬ベンチ — 戦闘の見た目。斬撃・弾・火花・回復・体力バーは使い回し、同時に出す数を上限する。
 import * as THREE from './vendor/three.module.min.js';
-import { skillName } from './skills.js';
+import { skillName } from './skills.js?v=20261209153624';
+import { createSpellFx, ELEM_CSS } from './spellfx.js?v=20261209153624';
 
 const BAR_MAX = 28;
 
@@ -11,22 +12,32 @@ function packDecode(p) {
     team: (p >> 4) & 1,
     boss: (p >> 5) & 1,
     dmg: (p >> 6) & 255,
-    elem: (p >> 14) & 7,
-    crit: (p >> 17) & 1,
+    elem: (p >> 14) & 15,
+    crit: (p >> 18) & 1,
+    shape: (p >> 19) & 63,
   };
 }
 
 export function createCombatFx(scene, camera) {
+  const spell = createSpellFx(scene, camera);
+  let fxQ = 2;
+  let held = false;
   const slashGeo = new THREE.PlaneGeometry(1, 0.16);
   const sparkGeo = new THREE.SphereGeometry(0.08, 6, 4);
   const geos = {
-    3: new THREE.SphereGeometry(0.13, 8, 6),
-    4: new THREE.OctahedronGeometry(0.12, 0),
-    5: new THREE.BoxGeometry(0.07, 0.07, 0.5),
-    6: new THREE.ConeGeometry(0.05, 0.42, 5),
-    7: new THREE.SphereGeometry(0.11, 8, 6),
+    0: new THREE.BoxGeometry(0.2, 0.16, 0.18),
+    1: new THREE.SphereGeometry(0.14, 8, 6),
+    2: new THREE.ConeGeometry(0.18, 0.46, 4),
+    3: new THREE.SphereGeometry(0.16, 8, 6),
+    4: new THREE.BoxGeometry(0.08, 0.34, 0.12),
+    5: new THREE.BoxGeometry(0.07, 0.07, 0.72),
+    6: new THREE.SphereGeometry(0.15, 8, 5),
+    7: new THREE.SphereGeometry(0.15, 8, 6),
     8: new THREE.RingGeometry(0.08, 0.22, 14),
-    9: new THREE.RingGeometry(0.06, 0.2, 12),
+    9: new THREE.ConeGeometry(0.09, 0.58, 6),
+    10: new THREE.TorusGeometry(0.18, 0.045, 6, 12),
+    11: new THREE.ConeGeometry(0.2, 0.55, 6),
+    12: new THREE.SphereGeometry(0.09, 6, 4),
   };
   const elemTrail = (elem, team) => {
     const hex = [0, 0xff4a12, 0x3ec8ff, 0x9a4bff, 0xc47a32, 0x6a32c8, 0xffc14a, 0xffd36a, 0x3ddea0, 0xff7ab8];
@@ -60,7 +71,7 @@ export function createCombatFx(scene, camera) {
     scene.add(m);
     pills.push({ m, life: 0, max: 0.45 });
   }
-  const markGeo = new THREE.OctahedronGeometry(0.16, 0);
+  const markGeo = new THREE.RingGeometry(0.1, 0.2, 16);
   const markMat = new THREE.MeshBasicMaterial({ color: 0xffaa44 });
   const marks = new THREE.InstancedMesh(markGeo, markMat, 16);
   marks.count = 0; marks.frustumCulled = false; marks.renderOrder = 8;
@@ -83,8 +94,8 @@ export function createCombatFx(scene, camera) {
       vec3 col = vec3(1.0, 0.4, 0.05);
       float a = smoothstep(0.85, 0.15, r);
       if (k < 3.5) {
-        col = mix(vec3(1.0, 0.92, 0.25), vec3(0.95, 0.18, 0.0), smoothstep(0.05, 0.45, r));
-        col = mix(col, vec3(0.45, 0.05, 0.0), smoothstep(0.4, 0.8, r));
+        col = mix(vec3(1.0, 0.62, 0.05), vec3(0.92, 0.16, 0.0), smoothstep(0.08, 0.42, r));
+        col = mix(col, vec3(0.32, 0.03, 0.0), smoothstep(0.4, 0.82, r));
         a *= 0.75 + 0.25 * sin(uTime * 18.0 + vP.y * 12.0);
       } else if (k < 4.5) {
         col = mix(vec3(0.55, 0.9, 1.0), vec3(0.15, 0.35, 0.95), smoothstep(0.1, 0.6, r));
@@ -112,7 +123,7 @@ export function createCombatFx(scene, camera) {
   const elemVert = 'varying vec2 vUv; varying vec3 vP; void main(){ vUv=uv; vP=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }';
   const shots = [];
   for (let i = 0; i < 22; i++) {
-    const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uTime: { value: 0 }, uKind: { value: 3 }, uOp: { value: 0.85 } }, vertexShader: elemVert, fragmentShader: elemFrag });
+    const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uTime: { value: 0 }, uKind: { value: 3 }, uOp: { value: 0.92 } }, vertexShader: elemVert, fragmentShader: elemFrag });
     const m = new THREE.Mesh(geos[3], mat);
     m.visible = false; m.frustumCulled = false; m.renderOrder = 6;
     scene.add(m);
@@ -210,13 +221,13 @@ export function createCombatFx(scene, camera) {
     const m = s.m;
     const g = geos[kind] || geos[3];
     if (m.geometry !== g) m.geometry = g;
-    if (m.material.uniforms) { m.material.uniforms.uKind.value = kind; m.material.uniforms.uOp.value = boss ? 0.9 : 0.75; }
+    if (m.material.uniforms) { m.material.uniforms.uKind.value = kind; m.material.uniforms.uOp.value = 0.94; }
     m.position.set(x, y, z);
     m.lookAt(x2, y2, z2);
-    const sc = boss ? 1.5 : 0.95;
-    m.scale.setScalar(sc);
+    const sc = boss ? 1.7 : 1.15;
+    m.scale.set(kind === 5 || kind === 9 ? sc * 1.2 : sc, sc, kind === 6 ? sc * 0.7 : sc);
     m.visible = true;
-    s.life = boss ? 0.62 : 0.4;
+    s.life = boss ? 0.62 : 0.46;
     s.dur = s.life;
     s.ax = x; s.ay = y; s.az = z; s.bx = x2; s.by = y2; s.bz = z2;
     s.kind = kind; s.boss = boss;
@@ -261,7 +272,7 @@ export function createCombatFx(scene, camera) {
   }
   const STRAT = ['突撃！', '防衛！', '包囲陣！'];
   let showNum = true;
-  function number(x, y, z, text, color, big) {
+  function number(x, y, z, text, color, big, sizePx) {
     if (!showNum || z < -8.2) return;
     let yy = y + 0.35;
     for (let tries = 0; tries < 5; tries++) {
@@ -278,8 +289,8 @@ export function createCombatFx(scene, camera) {
     const s = nums[ni]; ni = (ni + 1) % nums.length;
     s.el.textContent = text;
     s.el.style.color = color;
-    s.el.style.fontSize = big ? '16px' : '11px';
-    s.life = 0.48;
+    s.el.style.fontSize = (sizePx || (big ? 16 : 12)) + 'px';
+    s.life = big ? 0.62 : 0.5;
     s.x = x; s.y = yy; s.z = z;
   }
 
@@ -292,9 +303,31 @@ export function createCombatFx(scene, camera) {
       for (const s of rings) { s.life = 0; s.m.visible = false; }
       for (const s of pills) { s.life = 0; s.m.visible = false; }
       bars.count = 0; marks.count = 0; shake = 0; callLife = 0;
+      spell.reset();
     },
     shakeVec() {
-      return { x: (Math.random() - 0.5) * shake, y: (Math.random() - 0.5) * shake * 0.6, z: 0 };
+      const s = Math.max(shake, spell.shake || 0);
+      return { x: (Math.random() - 0.5) * s, y: (Math.random() - 0.5) * s * 0.45, z: 0 };
+    },
+    setQuality(v) { fxQ = v | 0; spell.setQuality(fxQ); },
+    hold(on) { held = !!on; spell.hold(on); },
+    preview(kind) {
+      spell.reset();
+      for (const s of shots) { s.life = 0; s.m.visible = false; }
+      if (kind === 'cast') {
+        spell.preview('cast');
+        shot(-1.15, 6.9, -0.35, 0.95, 6.4, -1.05, 5, 0);
+        const s = shots[0];
+        s.life = s.dur * 0.48;
+        number(-1.15, 7.6, -0.35, 'サンダー', ELEM_CSS[5], false, 13);
+        return;
+      }
+      if (kind === 'hell') {
+        spell.preview('hell');
+        number(-0.85, 7.9, -0.4, '業火', ELEM_CSS[3], false, 15);
+        return;
+      }
+      spell.preview(kind);
     },
     call() { return callLife > 0 ? callText : ''; },
     showSpot(s) { spotMark = s && s.length >= 15 ? s : null; },
@@ -316,7 +349,7 @@ export function createCombatFx(scene, camera) {
         const o = i * 7;
         dummy.position.set(arr[o], arr[o + 1] + 0.35, arr[o + 2]);
         dummy.scale.setScalar(arr[o + 6] ? 1.4 : 0.9);
-        dummy.rotation.set(0, 0, 0);
+        dummy.rotation.set(-Math.PI / 2, 0, 0);
         dummy.updateMatrix();
         marks.setMatrixAt(i, dummy.matrix);
         c.setHex(arr[o + 3] ? 0x4aa3ff : 0xff8a3d);
@@ -335,8 +368,9 @@ export function createCombatFx(scene, camera) {
         const x = arr[o + 1], y = arr[o + 2], z = arr[o + 3];
         const x2 = arr[o + 4], y2 = arr[o + 5], z2 = arr[o + 6];
         const info = packDecode(arr[o + 7]);
-        if (type === 1) slash(x, y, z, x2, y2, z2, info.boss, info.team, elemTrail(info.elem, info.team));
-        else if (type === 2) shot(x, y, z, x2, y2, z2, info.elem || 3, info.boss);
+        if (type === 25 || type === 27 || type === 28 || type === 29) spell.push(type, x, y, z, x2, y2, z2);
+        else if (type === 1) slash(x, y, z, x2, y2, z2, info.boss, info.team, elemTrail(info.elem, info.team));
+        else if (type === 2) shot(x, y, z, x2, y2, z2, info.shape || info.elem || 3, info.boss);
         else if (type === 7) slash(x, y + 0.1, z, x2, y2 + 0.1, z2, info.boss, 1, 0x1a8cff);
         else if (type === 4) {
           const col = info.elem === 8 ? 0x22b85a : info.elem === 9 ? 0xd49212 : (info.team ? 0x1f7fe0 : 0xe85a14);
@@ -355,7 +389,11 @@ export function createCombatFx(scene, camera) {
         else if (type === 20) number(x, y, z, '勝利！', '#ffe14a', true);
         else if (type === 18) {
           const name = skillName(arr[o + 4]);
-          if (name) number(x, y + 0.15, z, name, y2 > 0.5 ? '#ffe14a' : (info.team ? '#cfe6ff' : '#ffe0c2'), y2 > 0.5);
+          if (name) {
+            const col = ELEM_CSS[Math.max(0, Math.min(9, z2 | 0))];
+            if (y2 > 1.5) spell.banner(name, col);
+            else number(x, y + 0.2, z, name, col, y2 > 0.5, y2 > 0.5 ? 14 : 12);
+          }
         }
         else if (type === 16) {
           const code = arr[o + 7] | 0;
@@ -384,17 +422,20 @@ export function createCombatFx(scene, camera) {
       }
       for (const s of shots) {
         if (s.life <= 0) continue;
-        s.life -= dt;
+        if (!held) s.life -= dt;
         const u = 1 - Math.max(0, s.life / s.dur);
         s.m.position.set(s.ax + (s.bx - s.ax) * u, s.ay + (s.by - s.ay) * u, s.az + (s.bz - s.az) * u);
         if (s.m.material.uniforms) s.m.material.uniforms.uTime.value = performance.now() * 0.001;
-        if (s.m.material.uniforms) s.m.material.uniforms.uOp.value = Math.min(0.42, s.life < 0.08 ? s.life / 0.08 : 0.38);
-        if (s.kind === 8 || s.kind === 9) {
+        if (s.m.material.uniforms) s.m.material.uniforms.uOp.value = s.life < 0.08 ? s.life / 0.08 : 0.94;
+        if (s.kind === 8 || s.kind === 10) {
           s.m.quaternion.copy(camera.quaternion);
-          s.m.scale.setScalar(Math.min(1.15, (s.boss ? 1.1 : 0.7) * (0.6 + u * 0.5)));
+          s.m.scale.setScalar(Math.min(1.8, (s.boss ? 1.35 : 1.0) * (0.7 + u * 0.45)));
         }
-        if (s.kind === 3 && s.life > 0 && Math.random() < 0.7) spark(s.m.position.x, s.m.position.y, s.m.position.z, 3, 0);
-        if (s.life <= 0) s.m.visible = false;
+        if (s.kind === 3 && fxQ >= 2 && s.life > 0 && Math.random() < 0.28) spark(s.m.position.x, s.m.position.y, s.m.position.z, 3, 0);
+        if (s.life <= 0) {
+          s.m.visible = false;
+          spell.impact(s.bx, s.by, s.bz, s.kind, s.boss);
+        }
       }
       for (const s of rings) {
         if (s.life <= 0) continue;
@@ -429,6 +470,7 @@ export function createCombatFx(scene, camera) {
         m.material.color.setHex(i % 2 ? 0xff3d00 : 0x2f9bff);
       }
       shake *= Math.exp(-dt * 5);
+      spell.update(dt);
       if (callLife > 0) callLife -= dt;
       for (const s of sparks) {
         if (s.life <= 0) continue;

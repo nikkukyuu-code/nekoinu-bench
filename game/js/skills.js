@@ -69,12 +69,23 @@ for (let job = 0; job < JOB_SKILLS.length; job++) {
     if (!sp || !sk) return;
     sk.name = sp.name; sk.fx = sp.fx; sk.elem = sp.elem; sk.dmg = sp.dmg; sk.range = sp.range;
     sk.aoe = sp.aoe; sk.heal = sp.heal; sk.freeze = sp.freeze; sk.burn = sp.burn; sk.big = sp.big; sk.spell = sp.id;
+    sk.school = sp.school; sk.hell = sp.hell ? 1 : 0;
   });
 }
 export const BOSS_SKILLS = [
   makeList(4, BOSS_CAT, [0, 2, 4, 9, 11, 15, 6, 10, 3, 1], 300),
   makeList(8, BOSS_DOG, [15, 5, 7, 8, 11, 10, 6, 9, 2, 4], 330),
 ];
+function stampUlt(list, i, name, ult, elem) {
+  const sk = list[i];
+  if (!sk) return;
+  sk.name = name; sk.ult = ult; sk.elem = elem; sk.big = 1; sk.fx = 15; sk.dmg = 1.85; sk.aoe = 3.4; sk.cd = 2.6; sk.hell = 0;
+}
+stampUlt(BOSS_SKILLS[0], 5, '猫王・流星雨', 1, 3);
+stampUlt(BOSS_SKILLS[0], 16, '猫王・天輪', 2, 9);
+stampUlt(BOSS_SKILLS[1], 0, '犬王・竜の息', 4, 3);
+stampUlt(BOSS_SKILLS[1], 11, '犬王・潮渦', 5, 6);
+stampUlt(BOSS_SKILLS[1], 22, '犬王・雷獄', 6, 5);
 
 const BY_ID = new Map();
 for (const list of JOB_SKILLS) for (const sk of list) BY_ID.set(sk.id, sk);
@@ -87,4 +98,30 @@ export function skillName(id) {
 export function skillsFor(job, bossTeam) {
   if (bossTeam === 0 || bossTeam === 1) return BOSS_SKILLS[bossTeam];
   return JOB_SKILLS[(job | 0) % 10];
+}
+/** 弾の形。13 は業火、20+ はボス大魔法。 */
+export function spellShape(sk) {
+  if (!sk) return 0;
+  if (sk.hell || sk.name === '業火') return 13;
+  if (sk.ult) return 20 + (sk.ult | 0);
+  if (sk.school === 'water') return 6;
+  if (sk.school === 'fire') return 3;
+  if (sk.school === 'ice') return 4;
+  if (sk.school === 'thunder' || sk.school === 'time') return 5;
+  if (sk.school === 'wind') return 2;
+  if (sk.school === 'earth') return 0;
+  if (sk.school === 'dark' || sk.school === 'summon') return 7;
+  if (sk.school === 'light' || sk.school === 'buff') return 9;
+  if (sk.school === 'holy') return 8;
+  if (sk.school === 'arcane') return 1;
+  if (sk.fx === 6) return 9;
+  if (sk.fx === 15) return 11;
+  if (sk.fx === 14) return 10;
+  if (sk.fx === 8) return 12;
+  if (sk.fx === 7) return 6;
+  if (sk.fx === 4) return sk.elem === 2 ? 2 : 0;
+  return (sk.elem | 0) & 15;
+}
+export function isMagicSkill(sk) {
+  return !!(sk && (sk.spell != null || sk.hell || sk.ult || sk.school));
 }
