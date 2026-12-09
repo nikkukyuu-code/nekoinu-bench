@@ -1,5 +1,6 @@
 // 猫VS犬ベンチ — 泳ぎ＋猫対犬の戦闘（Web Worker から使う。Node のテストからも同じものを使う）。
-import { JOBS, FIGHT_MOTIONS, JOB_STYLE, mageElement, BOSS_HP } from './fight.js';
+import { JOBS, FIGHT_MOTIONS, JOB_STYLE, mageElement, BOSS_HP, BOSS_SCALE } from './fight.js';
+import { fighterScale } from './dogs.js';
 import { skillsFor, SKILL_N } from './skills.js';
 // ねこは「猫出し」の出口から空中に出て、水面まで速く落ちて入水してから、最後まで魚のように泳ぎ続ける（積もらない・止まらない）。
 // 物理エンジンは使わず、空中の落下と、水中での魚の「泳ぎ方」（進行方向へ向く・なめらかに曲がる・壁や仲間をよける・群れる）を毎ステップ計算する。
@@ -63,7 +64,7 @@ export const catKind = (id) => h32(id * 2 + 1) % 3000;
 export const catFace = (id, swim = false) => swim ? 30 + (h32(id * 3 + 11) % 18) : h32(id * 3 + 11) % 30;
 export const catMotion = (id, swim = false) => swim ? 30 + (h32(id * 5 + 17) % 18) : h32(id * 5 + 17) % 30;
 export const catPhase = (id) => (h32(id * 7 + 3) & 1023) / 1024;
-export const catScale = (id) => 0.98 + (h32(id + 99) % 1000) / 1000 * 0.08;
+export const catScale = (id) => fighterScale(id, false);
 
 
 /** 泳ぎのタイプ（ねこごとにばらばらに割り当てる）。 */
@@ -110,12 +111,12 @@ export function createSim(opt) {
   const ncell = nx * ny * nz;
   const cellStart = new Int32Array(ncell + 1), cellCnt = new Int32Array(ncell);
   let cap = 32768, n = 0; // 計測中は消さない。出る量はいまの最速の3割（PC約9匹/秒）。足りなければ倍々で伸ばす。
-  let px, py, pz, yaw, pit, rol, spd, omg, wph, tmr, stv, bsp, dep, age, sed, fwx, fwz, typ, air, sch, order, cellOf, pose, id, wand, wgo, callPh, callT, callKind;
+  let px, py, pz, yaw, pit, rol, spd, omg, wph, tmr, stv, bsp, dep, age, sed, fwx, fwz, typ, air, sch, order, cellOf, pose, id, wand, wgo, callPh, callT, callKind, rad;
   let team, hp, hpMax, ko, job, fmot, boss, atkLeft, knockT, kx, ky, kz, flashT, buffT, freezeT, sqOf, slotOf, focus, windT, windJ, skCd, lastSk, windSk, opp, formOn, xformT, pileX, pileY, pileZ, pileSet, vicT, laneOf;
   let xformFx = 0;
   const alloc = (c, old) => {
     const f = (a) => { const b = new Float32Array(c); if (a) b.set(a.subarray(0, n)); return b; };
-    px = f(old && px); py = f(old && py); pz = f(old && pz); yaw = f(old && yaw); pit = f(old && pit); rol = f(old && rol);
+    px = f(old && px); py = f(old && py); pz = f(old && pz); yaw = f(old && yaw); pit = f(old && pit); rol = f(old && rol); rad = f(old && rad);
     spd = f(old && spd); omg = f(old && omg); wph = f(old && wph); tmr = f(old && tmr); stv = f(old && stv); bsp = f(old && bsp);
     dep = f(old && dep); age = f(old && age); sed = f(old && sed);
     const t2 = new Uint8Array(c); if (old) t2.set(typ.subarray(0, n)); typ = t2;
@@ -298,6 +299,7 @@ export function createSim(opt) {
     const base = JOBS[jid].hp * (0.88 + (h32(nid + 4) % 36) / 100);
     hpMax[k] = base; hp[k] = base;
     ko[k] = 0; boss[k] = 0; fmot[k] = h32(nid * 23 + 5) % FIGHT_MOTIONS.length; atkLeft[k] = 0;
+    rad[k] = r * fighterScale(nid, tm === 1);
     if (tm) s.dogs++; else s.cats++;
     if (ty === 3) sch[k] = schoolSeq++ >> 3; else sch[k] = -1;
     if (sch[k] >= schoolN) { schoolN = sch[k] + 1; while (schoolN >= schoolCap) growSchools(); }
@@ -578,7 +580,8 @@ export function createSim(opt) {
         if (stt === 2 && sqDet[sid] && foc >= 0 && foc < n && !ko[foc] && !air[foc]) {
           const dxe = px[foc] - x, dze = pz[foc] - z;
           const dist = Math.hypot(dxe, dze) || 1;
-          const want = ranged ? 2.35 : 0.92;
+          const span = (rad[k] + rad[foc]) / Math.max(r * 2.05, 1e-4);
+          const want = (ranged ? 2.35 : 0.92) * Math.max(0.55, Math.min(1.15, span));
           gx = px[foc] - (dxe / dist) * want;
           gz = pz[foc] - (dze / dist) * want;
           const strafe = Math.sin(t * 2.4 + id[k] * 0.2) * (ranged ? 0.35 : 0.55);
@@ -627,10 +630,11 @@ export function createSim(opt) {
               for (let q = cellStart[c], e = cellStart[c + 1]; q < e; q++) {
                 const j = order[q]; if (j === k) continue;
                 const ex = x - px[j], ey = y - py[j], ez = z - pz[j], d2 = ex * ex + ey * ey + ez * ez;
-                if (d2 >= sepR2 || d2 < 1e-8) continue;
+                const reach = Math.max(0.28, rad[k] + rad[j]);
+                if (d2 >= reach * reach || d2 < 1e-8) continue;
                 const d = Math.sqrt(d2);
                 const boost = (callPh[j] === 1 || callPh[j] === 2) ? 4.2 : 2.4;
-                const w = (1 - d / sepR) * (1 - d / sepR) * boost / d;
+                const w = (1 - d / reach) * (1 - d / reach) * boost / d;
                 dx += ex * w; dy += ey * w * 0.8; dz += ez * w * 0.6; seen++;
               }
             }
@@ -783,6 +787,7 @@ export function createSim(opt) {
     if (z < -22 && type !== 1 && type !== 9 && type !== 10 && type !== 16) return;
     fx.push(type, x, y, z, x2, y2, z2, pack);
   }
+  const crown = (k) => (boss[k] ? 1.35 : (team[k] ? 0.82 : 0.42));
   function packFx(job, team, boss, dmg, elem, crit) {
     return (job & 15) + ((team & 1) << 4) + (boss ? 32 : 0) + ((Math.max(0, Math.min(255, dmg | 0))) << 6) + ((elem & 7) << 14) + (crit ? 131072 : 0);
   }
@@ -909,7 +914,7 @@ export function createSim(opt) {
     if (!quiet && attacker >= 0 && !boss[j] && rr() < dodge) {
       fmot[j] = dj === 4 ? 14 : 3;
       atkLeft[j] = 0.3;
-      if (pz[j] > -8) emitFx(22, px[j], py[j] + 0.45, pz[j], 1, 0, 0, 0);
+      if (pz[j] > -8) emitFx(22, px[j], py[j] + crown(j), pz[j], 1, 0, 0, 0);
       return 0;
     }
     let parry = false;
@@ -920,7 +925,7 @@ export function createSim(opt) {
       atkLeft[j] = 0.28;
       const mx = (px[j] + px[attacker]) * 0.5, my = (py[j] + py[attacker]) * 0.5 + 0.15, mz = (pz[j] + pz[attacker]) * 0.5;
       emitFx(11, mx, my, mz, mx, my + 0.2, mz, packFx(dj, team[j], 0, 0, 0));
-      if (pz[j] > -8) emitFx(22, px[j], py[j] + 0.5, pz[j], 2, 0, 0, 0);
+      if (pz[j] > -8) emitFx(22, px[j], py[j] + crown(j), pz[j], 2, 0, 0, 0);
     }
     const dealt = boss[j] ? dmg : Math.min(dmg, Math.max(1, hpMax[j] * 0.26));
     hp[j] -= dealt;
@@ -955,7 +960,7 @@ export function createSim(opt) {
         if (rival >= 0 && rival < n && opp[rival] === j) {
           opp[rival] = -1;
           if (!ko[rival] && !boss[rival]) {
-            emitFx(20, px[rival], py[rival] + 1.05, pz[rival], 0, 1, 0, 0);
+            emitFx(20, px[rival], py[rival] + crown(rival) + 0.22, pz[rival], 0, 1, 0, 0);
             fmot[rival] = 29; vicT[rival] = 1.05; atkLeft[rival] = 0.7;
           }
         }
@@ -966,7 +971,7 @@ export function createSim(opt) {
       slowLeft = Math.max(slowLeft, 0.42); slowCd = 2.6;
     }
     if (parry && attacker >= 0 && attacker < n && !ko[attacker]) {
-      if (pz[j] > -8) emitFx(22, px[attacker], py[attacker] + 0.4, pz[attacker], 3, 0, 0, 0);
+      if (pz[j] > -8) emitFx(22, px[attacker], py[attacker] + crown(attacker), pz[attacker], 3, 0, 0, 0);
       hurt(attacker, Math.max(1, dealt * 0.35), j, true);
     }
     return dealt | 0;
@@ -997,7 +1002,7 @@ export function createSim(opt) {
       for (let i = 0; i < 16; i++) if (labKey[i] === key && s.steps - labAt[i] < 48) return;
     }
     labKey[labI] = key; labAt[labI] = s.steps; labI = (labI + 1) & 15;
-    emitFx(18, px[k], py[k] + (boss[k] ? 1.3 : 0.7), pz[k], sk.id, big || boss[k] || featured ? 1 : 0, 0, 0);
+    emitFx(18, px[k], py[k] + crown(k), pz[k], sk.id, big || boss[k] || featured ? 1 : 0, 0, 0);
   }
   function castSkill(k, j, sk, clustered) {
     fmot[k] = sk.motion;
@@ -1357,6 +1362,7 @@ export function createSim(opt) {
       if (team[k]) s.dogs--; else s.cats--;
       team[k] = t;
       boss[k] = 1;
+      rad[k] = r * (t === 1 ? fighterScale(id[k], true) : 1) * BOSS_SCALE;
       job[k] = t === 0 ? 4 : 8; // 猫王は騎士、犬王は竜騎士
       hp[k] = BOSS_HP; hpMax[k] = BOSS_HP;
       ko[k] = 0;

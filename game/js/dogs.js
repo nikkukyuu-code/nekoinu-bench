@@ -103,3 +103,9 @@ export function dogScale(id) {
   const p = parts(dogKind(id));
   return SIZE_SCALE[p.size];
 }
+
+/** 犬は犬種サイズのまま。猫は同じサイズの半分。ボスはこの値を使わず従来の倍率。 */
+export function fighterScale(id, isDog) {
+  const s = dogScale(id);
+  return isDog ? s : s * 0.5;
+}
