@@ -1,9 +1,9 @@
 // 猫ベンチ — 景色（描画専用）。上は空と猫出し、その下に水面、さらに下は水中。水槽のガラスや枠は描かない。魚は出さない。
 // 画質ティア（低・中・高・最高）で、雲・波・光の筋・コースティクス・泡・プランクトン・海藻・影の量が変わる。
 import * as THREE from './vendor/three.module.min.js';
-import { FLOOR_Y, seabedDecor, seabedSize, oceanSurface } from './physics-core.js?v=20261209123310';
-import { buildReef } from './reef.js?v=20261209123310';
-import { WATER, NOISE_GLSL, SKY_GLSL, WATERFOG_GLSL, CAUSTIC_GLSL, tileNoise, fbmTile, heightToNormalRG } from './waterlib.js?v=20261209123310';
+import { FLOOR_Y, seabedDecor, seabedSize, oceanSurface } from './physics-core.js?v=20261209124503';
+import { buildReef } from './reef.js?v=20261209124503';
+import { WATER, NOISE_GLSL, SKY_GLSL, WATERFOG_GLSL, CAUSTIC_GLSL, tileNoise, fbmTile, heightToNormalRG } from './waterlib.js?v=20261209124503';
 
 const mulberry = (a) => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -35,7 +35,7 @@ function sandTextures(S, aniso) {
     const peb = Math.max(0, pb[i] - 0.74) * 6;                                           // ところどころの小石
     H[i] = rip * 0.5 + f1[i] * 0.28 + (gr[i] - 0.5) * 0.12 + (gr2[i] - 0.5) * 0.08 + peb * 0.4;
     const t = f1[i], g = (gr[i] - 0.5) * 0.12 + (gr2[i] - 0.5) * 0.08;
-    let r = 0.96 - 0.08 * t, gg = 0.84 - 0.09 * t, b = 0.70 - 0.10 * t;
+    let r = 0.55 - 0.12 * t, gg = 0.40 - 0.10 * t, b = 0.26 - 0.08 * t;
     const trough = 1 - rip; r *= 1 - 0.13 * trough; gg *= 1 - 0.13 * trough; b *= 1 - 0.10 * trough;
     r += g; gg += g; b += g * 0.8;
     if (peb > 0.05) { const k = clamp(peb, 0, 1); const pc = peb > 0.5 ? [0.98, 0.78, 0.86] : [0.80, 0.92, 0.95]; r = r * (1 - k * 0.7) + pc[0] * k * 0.7; gg = gg * (1 - k * 0.7) + pc[1] * k * 0.7; b = b * (1 - k * 0.7) + pc[2] * k * 0.7; }

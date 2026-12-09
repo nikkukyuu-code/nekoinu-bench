@@ -193,7 +193,7 @@ export function createCombatFx(scene, camera) {
     m.position.set((x + x2) * 0.5, (y + y2) * 0.5 + 0.25, (z + z2) * 0.5);
     m.quaternion.copy(camera.quaternion);
     m.rotateZ(Math.atan2(x2 - x, 0.4) + (boss ? 0.4 : -0.6));
-    const sc = boss ? 7.2 : 4.8;
+    const sc = boss ? 2.2 : 1.45;
     m.scale.set(sc, sc * 1.15, 1);
     m.material.color.setHex(tint != null ? tint : (team ? 0x3ec0ff : 0xff3d00));
     m.material.opacity = 1;
@@ -209,7 +209,7 @@ export function createCombatFx(scene, camera) {
     if (m.material.uniforms) { m.material.uniforms.uKind.value = kind; m.material.uniforms.uOp.value = boss ? 0.9 : 0.75; }
     m.position.set(x, y, z);
     m.lookAt(x2, y2, z2);
-    const sc = boss ? 4.2 : 2.6;
+    const sc = boss ? 1.5 : 0.95;
     m.scale.setScalar(sc);
     m.visible = true;
     s.life = boss ? 0.62 : 0.4;
@@ -223,7 +223,7 @@ export function createCombatFx(scene, camera) {
     m.position.set(x, y, z);
     m.material.color.setHex(cols[kind] || 0xff5a00);
     m.material.opacity = 1;
-    m.scale.setScalar(boss ? 3.4 : 2.2);
+    m.scale.setScalar(boss ? 1.1 : 0.65);
     m.visible = true;
     s.life = boss ? 0.32 : 0.2;
     s.max = s.life;
@@ -243,7 +243,7 @@ export function createCombatFx(scene, camera) {
     m.material.opacity = 0.42;
     m.scale.setScalar(1);
     m.visible = true;
-    s.life = Math.min(life, 0.4); s.max = s.life; s.grow = grow; s.flat = flat;
+    s.life = Math.min(life, 0.22); s.max = s.life; s.grow = Math.min(grow, 1.2); s.flat = flat;
   }
   function pillar(x, y, z, color) {
     const s = freeSlot(pills);
@@ -384,10 +384,10 @@ export function createCombatFx(scene, camera) {
         const u = 1 - Math.max(0, s.life / s.dur);
         s.m.position.set(s.ax + (s.bx - s.ax) * u, s.ay + (s.by - s.ay) * u, s.az + (s.bz - s.az) * u);
         if (s.m.material.uniforms) s.m.material.uniforms.uTime.value = performance.now() * 0.001;
-        if (s.m.material.uniforms) s.m.material.uniforms.uOp.value = Math.min(0.85, s.life < 0.08 ? s.life / 0.08 : 0.8);
+        if (s.m.material.uniforms) s.m.material.uniforms.uOp.value = Math.min(0.42, s.life < 0.08 ? s.life / 0.08 : 0.38);
         if (s.kind === 8 || s.kind === 9) {
           s.m.quaternion.copy(camera.quaternion);
-          s.m.scale.setScalar(Math.min(3.2, (s.boss ? 2.2 : 1.4) * (0.6 + u * 0.8)));
+          s.m.scale.setScalar(Math.min(1.15, (s.boss ? 1.1 : 0.7) * (0.6 + u * 0.5)));
         }
         if (s.kind === 3 && s.life > 0 && Math.random() < 0.7) spark(s.m.position.x, s.m.position.y, s.m.position.z, 3, 0);
         if (s.life <= 0) s.m.visible = false;
@@ -396,8 +396,8 @@ export function createCombatFx(scene, camera) {
         if (s.life <= 0) continue;
         s.life -= dt;
         const u = 1 - Math.max(0, s.life / s.max);
-        s.m.scale.setScalar(Math.min(4.6, 0.7 + u * Math.min(s.grow, 3.2) * 1.2));
-        s.m.material.opacity = Math.min(0.62, Math.max(0, s.life / s.max) * 0.7);
+        s.m.scale.setScalar(Math.min(1.8, 0.45 + u * s.grow * 0.7));
+        s.m.material.opacity = Math.min(0.32, Math.max(0, s.life / s.max) * 0.4);
         if (s.life <= 0) s.m.visible = false;
       }
       for (const s of pills) {
@@ -411,8 +411,8 @@ export function createCombatFx(scene, camera) {
       if (spotMark) {
         spotRing.visible = true;
         spotRing.position.set((spotMark[9] + spotMark[12]) * 0.5, (spotMark[10] + spotMark[13]) * 0.5 + 0.04, (spotMark[11] + spotMark[14]) * 0.5);
-        spotRing.scale.setScalar(4.4);
-        spotRing.material.opacity = 0.72;
+        spotRing.scale.setScalar(1.7);
+        spotRing.material.opacity = 0.4;
       } else spotRing.visible = false;
       for (let i = 0; i < duelRings.length; i++) {
         const m = duelRings[i];
@@ -420,8 +420,8 @@ export function createCombatFx(scene, camera) {
         const o = i * 6;
         m.visible = true;
         m.position.set((duelBuf[o] + duelBuf[o + 3]) * 0.5, (duelBuf[o + 1] + duelBuf[o + 4]) * 0.5, (duelBuf[o + 2] + duelBuf[o + 5]) * 0.5);
-        m.scale.setScalar(4.6);
-        m.material.opacity = 0.92;
+        m.scale.setScalar(1.55);
+        m.material.opacity = 0.28;
         m.material.color.setHex(i % 2 ? 0xff3d00 : 0x2f9bff);
       }
       shake *= Math.exp(-dt * 5);
@@ -431,7 +431,7 @@ export function createCombatFx(scene, camera) {
         s.life -= dt;
         s.m.position.y += s.vy * dt;
         s.m.scale.multiplyScalar(1 + dt * 1.5);
-        if (s.m.scale.x > 5) s.m.scale.setScalar(5);
+        if (s.m.scale.x > 1.15) s.m.scale.setScalar(1.15);
         s.m.material.opacity = Math.min(0.55, Math.max(0, s.life / s.max));
         if (s.life <= 0) s.m.visible = false;
       }

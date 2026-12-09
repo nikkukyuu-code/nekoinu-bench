@@ -1,12 +1,12 @@
 // 猫ベンチ — かわいい海底（パステルのサンゴ礁）。丸くてぷっくりしたサンゴ・イソギンチャク・貝・ヒトデ・ウニ・真珠入りの貝・宝箱・ねこのお皿など。
 // 魚は出さない（ねこだけ）。すべて手続きでつくった頂点カラーのジオメトリを「画質レベル」ごとに1つのメッシュへまとめる（描画は最大4回）。
 import * as THREE from './vendor/three.module.min.js';
-import { NOISE_GLSL, WATERFOG_GLSL, CAUSTIC_GLSL } from './waterlib.js?v=20261209123310';
+import { NOISE_GLSL, WATERFOG_GLSL, CAUSTIC_GLSL } from './waterlib.js?v=20261209124503';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const PAL = {
-  pink: [0xff8fb8, 0xffd6e8], lav: [0xb394f2, 0xe6dbff], mint: [0x6fdcb8, 0xcdfbe9], peach: [0xffab84, 0xffe0c8],
-  butter: [0xffd966, 0xfff3c2], sky: [0x7cc8ff, 0xd6eeff], rose: [0xff7f9d, 0xffc6d4], aqua: [0x57d6e0, 0xc2f6f6], cream: [0xffe6cf, 0xfffaf2], grape: [0xa07be0, 0xd8c6ff],
+  pink: [0xd4366a, 0xff6b93], lav: [0x6a3ec4, 0x9a6ef0], mint: [0x14986a, 0x3dcc8e], peach: [0xe05a28, 0xff8a4a],
+  butter: [0xe0a020, 0xffc44a], sky: [0x1f78d0, 0x4aa8f0], rose: [0xc42858, 0xf05078], aqua: [0x0e8a9a, 0x2ec4c8], cream: [0xc4a070, 0xe8c898], grape: [0x5a28b0, 0x8a4ae0],
 };
 const PAL_KEYS = Object.keys(PAL);
 const col = (h) => new THREE.Color(h);
