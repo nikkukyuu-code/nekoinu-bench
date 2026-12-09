@@ -1,9 +1,9 @@
 // 猫ベンチ — 1000 kinds of cats, 48 facial expressions, 30 land + 18 swim motions, 30 cute static poses (vertex shader).
 // Everything is drawn by ONE InstancedMesh + ONE ShaderMaterial so thousands of cats stay cheap.
 import * as THREE from './vendor/three.module.min.js';
-import { NOISE_GLSL, WATERFOG_GLSL, CAUSTIC_GLSL } from './waterlib.js?v=20261209122346';
-import { COAT_GLSL } from './coat.js?v=20261209122346';
-import { designs, DESIGN_N } from './designs.js?v=20261209122346';
+import { NOISE_GLSL, WATERFOG_GLSL, CAUSTIC_GLSL } from './waterlib.js?v=20261209124503';
+import { COAT_GLSL } from './coat.js?v=20261209124503';
+import { designs, DESIGN_N } from './designs.js?v=20261209124503';
 
 export const COLORS = [
   ['しろ', 0xf6f1ea], ['くろ', 0x2b2627], ['ちゃトラ', 0xe8963f], ['はいいろ', 0x9a9a9e], ['クリーム', 0xf2d6a2],
@@ -321,6 +321,19 @@ void main(){
     if (jobf > 3.5 && jobf < 4.5) hide = 0.0;
     if (jobf > 5.5 && jobf < 6.5) { hide = 0.0; p.y += 0.34; p.xz *= 1.5; }
   }
+  if (part > 0.5 && part < 1.5) {
+    vec3 hc = vec3(0.0, 0.22, 0.02);
+    p = hc + (p - hc) * vec3(1.25, 1.35, 1.55);
+    if (p.z > 0.28) p.z += 0.34;
+    n = normalize(n);
+  }
+  if (part > 1.5 && part < 2.5) {
+    float s = sign(p.x);
+    p.x = s * 0.72 + (p.x - s * 0.36) * 2.1;
+    p.y = 1.22 + (p.y - 0.8) * 2.15;
+    p.z += 0.04;
+  }
+  if (part > 4.5 && part < 5.5) { vec3 hc = vec3(0.0, 0.2, 0.55); p = hc + (p - hc) * 1.7; }
   if (part > 10.5) {
     hide = 0.0;
     float bulk = (form > 0.5 ? 1.45 : 1.15) * (boss > 0.5 ? 1.35 : 1.0);
@@ -332,7 +345,7 @@ void main(){
     plate = max(plate, step(7.5, jobf) * step(jobf, 8.5));
     float hood = max(step(2.5, jobf) * step(jobf, 3.5), max(step(4.5, jobf) * step(jobf, 5.5), step(6.5, jobf) * step(jobf, 7.5)));
     if (part < 11.5) {
-      p = vec3(0.0, 0.78, 0.06) + p * vec3(0.62, 0.42, 0.55) * bulk;
+      p = vec3(0.0, 1.28, 0.08) + p * vec3(0.85, 0.62, 0.7) * bulk;
       if (jobf < 0.5) p = vec3(0.0, 1.05, 0.0) + (p - vec3(0.0, 0.78, 0.06)) * vec3(0.72, 1.85, 0.72);
       if (hood > 0.5) p = vec3(0.0, 0.64, 0.02) + (p - vec3(0.0, 0.78, 0.06)) * vec3(1.35, 0.82, 1.2);
       if (plate > 0.5) p.y += 0.06 * bulk;
@@ -342,15 +355,15 @@ void main(){
       else p = vec3(0.0, -0.12, 0.22) + p * vec3(0.78, 0.48, 0.55) * bulk;
       if (plate > 0.5) { vec3 c = vec3(0.0, -0.12, 0.22); p = c + (p - c) * vec3(1.18, 1.08, 1.35); }
     } else if (part < 13.5) {
-      vec3 c = vec3(-0.52, 0.16, 0.06);
-      p = c + p * (0.42 + plate * 0.28) * bulk;
+      vec3 c = vec3(-0.78, 0.28, 0.1);
+      p = c + p * (0.7 + plate * 0.35) * bulk;
       if (robe > 0.5) p = c + (p - c) * 0.45;
     } else if (part < 14.5) {
-      vec3 c = vec3(0.52, 0.16, 0.06);
-      p = c + p * (0.42 + plate * 0.28) * bulk;
+      vec3 c = vec3(0.78, 0.28, 0.1);
+      p = c + p * (0.7 + plate * 0.35) * bulk;
       if (robe > 0.5) p = c + (p - c) * 0.45;
     } else {
-      p = vec3(0.0, -0.12, -0.48) + vec3(p.x * 0.95, p.y * 1.05, p.z * 0.12) * bulk;
+      p = vec3(0.0, -0.35, -0.62) + vec3(p.x * 0.55, p.y * 0.85, p.z * 0.08) * bulk;
       if (robe > 0.5) { p.y -= 0.22; p.x *= 1.2; p.z += 0.12; }
       if (hood > 0.5) { p.y += 0.28; p *= vec3(0.62, 0.5, 1.0); }
     }
@@ -664,14 +677,10 @@ void main(){
       p = vec3(s * 0.58, 0.02, 0.28) + (p - vec3(s * 0.28, -0.8, 0.34)) * vec3(0.55, 1.15, 0.55);
     }
     if (!weapon && !shield) {
-      vec3 piv = vec3(0.0, -0.22, 0.02);
-      p -= piv; n.yz = rot(-1.15) * n.yz; p.yz = rot(-1.15) * p.yz;
-      p += vec3(0.0, 0.82, 0.02);
-      p.y = (p.y - 0.45) * 1.42 + 0.45;
-      p.xz *= 0.72;
+      if (part < 0.5) { p.xz *= 0.7; p.y = (p.y + 0.2) * 1.2 - 0.2; }
       float step = sin(uTime * 5.5 + aShape.w * 6.2831 + (p.x > 0.0 ? 0.0 : 3.1416));
-      if (part > 3.5 && part < 4.5 && p.y < 0.35) p.y += max(0.0, step) * 0.06;
-      p.y += abs(sin(uTime * 5.5 + aShape.w * 4.0)) * 0.025;
+      if (part > 3.5 && part < 4.5 && p.y < 0.2) p.y += max(0.0, step) * 0.08;
+      p.y += abs(sin(uTime * 5.5 + aShape.w * 4.0)) * 0.02;
     } else if (weapon) {
       hide = 0.0;
       vec3 w = position;
@@ -691,8 +700,9 @@ void main(){
         else if (fm - (fm / 6) * 6 == 4) w.y += abs(sw) * 0.5;
         else w.xy = rot(-sw) * w.xy;
         w *= 1.0 + float(fm / 6) * 0.06;
-      } else w.yz = rot(-0.4) * w.yz;
-      p = vec3(0.72, 0.55, 0.2) + w * (boss > 0.5 ? 2.1 : 1.75);
+      }
+      w = vec3(w.x * 4.5, (w.y - 0.55) * 2.6, w.z * 4.5);
+      p = vec3(0.62, 0.35, 0.2) + w;
       n = normalize(normal);
     } else {
       bool showS = (jobf > 0.5 && jobf < 1.5) || (jobf > 3.5 && jobf < 4.5);
@@ -755,8 +765,13 @@ void main(){
     col = coatC;
     {
       float shade = clamp(dot(col, vec3(0.25, 0.55, 0.2)), 0.2, 1.0);
-      if (vSpecies > 0.5) col = vec3(0.055, 0.05, 0.055) * (0.7 + 0.7 * shade);
-      else col = vec3(0.74, 0.72, 0.68) * (0.86 + 0.18 * shade);
+      if (vSpecies > 0.5) col = vec3(0.04, 0.038, 0.045) * (0.55 + 0.9 * shade);
+      else col = vec3(0.82, 0.80, 0.76) * (0.72 + 0.38 * shade);
+      if (part == 1 && p.z > 0.42 && abs(p.x) < 0.07 && abs(p.y - 0.02) < 0.05) col = vSpecies > 0.5 ? vec3(0.12, 0.1, 0.1) : vec3(0.95, 0.45, 0.5);
+      if (part == 1 && vSpecies < 0.5 && p.z > 0.32) {
+        float whisk = smoothstep(0.015, 0.0, abs(p.y - 0.06)) * smoothstep(0.08, 0.28, abs(p.x));
+        col = mix(col, vec3(0.2, 0.18, 0.16), whisk);
+      }
     }
     if (ear) {
       float inner = smoothstep(0.18, 0.03, length(vec2(abs(p.x) - 0.36, p.y - 0.76))) * smoothstep(-0.02, 0.10, p.z);
@@ -767,7 +782,7 @@ void main(){
       col = mix(col, pat >= 100 ? vC3 : vec3(1.0, 0.72, 0.78), pad * (pat >= 100 ? 0.7 : 0.55));
     }
   } else if (part >= 11) {
-    vec3 teamG = vSpecies > 0.5 ? vec3(0.16, 0.40, 0.92) : vec3(0.92, 0.38, 0.08);
+    vec3 teamG = vSpecies > 0.5 ? vec3(0.08, 0.28, 0.95) : vec3(1.0, 0.32, 0.02);
     vec3 metal = vec3(0.62, 0.64, 0.68);
     vec3 leather = vec3(0.42, 0.26, 0.12);
     float j = floor(vJob + 0.5);
@@ -776,7 +791,12 @@ void main(){
     col = mix(mix(leather, metal, plate), teamG, 0.42);
     if (robe > 0.5) col = mix(teamG, vec3(0.93, 0.88, 0.72), j > 1.5 && j < 2.5 ? 0.28 : 0.08);
     if (part == 15) col = teamG;
-    if (vBoss > 0.5) col = mix(col, teamG * 1.15, 0.22);
+    if (vBoss > 0.5) col = mix(col, vec3(0.95, 0.72, 0.2), 0.28);
+    float edge = step(0.92, vUv.x) + step(vUv.x, 0.08) + step(0.92, vUv.y) + step(vUv.y, 0.08);
+    col = mix(col, mix(teamG, vec3(0.95, 0.78, 0.28), 0.45), clamp(edge, 0.0, 1.0) * 0.65);
+    vec2 cell = fract(vUv * vec2(part == 12 ? 5.0 : 3.0, 3.0)) - 0.5;
+    float riv = smoothstep(0.16, 0.05, length(cell));
+    if (part == 12 || part == 11) col = mix(col, col * 0.45 + vec3(0.85, 0.7, 0.35), riv * 0.55);
   } else if (part == 7 || part == 10) { col = vec3(0.85, 0.62, 0.16); }
   else if (part == 9) {
     vec3 teamG = vSpecies > 0.5 ? vec3(0.2, 0.48, 0.95) : vec3(0.95, 0.4, 0.08);
@@ -792,23 +812,30 @@ void main(){
   else { col = accColor(vDes.w); }
   vec3 n = normalize(vN); vec3 v = normalize(vView);
   vec3 nW = normalize(vNW);
-  if (pat == 106 && part <= 4) { float fzz = part == 1 ? fzone(p) : 0.0; float ph = dot(n, v) * 1.3 + p.y * 0.6 + p.x * 0.3 + uTime * 0.04; vec3 ir = mix(vC2, vC3, 0.5 + 0.5 * sin(ph * 6.2832)); ir = mix(ir, srgbLin(mix(vec3(1.0), hueRGB(fract(ph * 0.55)), 0.40)), 0.5); col = mix(vC1, ir, 0.7 * (1.0 - fzz * 0.9)); }
-  if (uQ > 2.5 && part <= 4) { vec3 fn = vec3(noise(vObj * 31.0 + 1.7), noise(vObj * 38.0), noise(vObj * 27.0 + 4.1)) - 0.5; n = normalize(n + fn * 0.07); /* v39: 0.20→0.07 ざらざら（汚れ）に見える毛なみノイズを弱める */ }
+  if (part <= 4 && vKo < 0.5) {
+    float sh = clamp(0.55 + 0.45 * n.y, 0.35, 1.0);
+    if (vSpecies > 0.5) col = vec3(0.035, 0.034, 0.04) * (0.45 + 1.15 * sh);
+    else col = vec3(0.93, 0.92, 0.90) * (0.62 + 0.38 * sh);
+  }
+  if (uQ > 2.5 && part <= 4) { vec3 fn = vec3(noise(vObj * 31.0 + 1.7), noise(vObj * 38.0), noise(vObj * 27.0 + 4.1)) - 0.5; n = normalize(n + fn * 0.07); }
   vec3 L = normalize(vec3(0.4, 0.9, 0.55));
   float ndl = dot(n, L);
-  float wrap = max(ndl * 0.55 + 0.45, 0.0);
-  float hemi = 0.5 + 0.5 * n.y;
-  float ao = 0.78 + 0.22 * smoothstep(-0.9, 0.15, p.y);
+  float wrap = max(ndl * 0.82 + 0.1, 0.05);
+  float hemi = 0.35 + 0.65 * n.y;
+  float ao = 0.55 + 0.45 * smoothstep(-0.9, 0.2, p.y);
   if (part == 0) ao *= 0.82 + 0.18 * smoothstep(0.12, -0.25, p.y);
   if (part == 2) ao *= 0.88 + 0.12 * n.y;
   float dep = max(uOcean - vWP.y, 0.0);
   bool inW = vWP.y < uOcean;
-  vec3 ab = inW ? absorbK(dep * 0.35) : vec3(1.0);
-  vec3 sunC = vec3(1.0, 0.94, 0.82) * ab;
-  vec3 skyL = mix(vec3(0.50, 0.70, 0.76), vec3(0.92, 1.0, 1.0), clamp(0.5 + 0.5 * nW.y, 0.0, 1.0)) * ab;
-  float rim = pow(1.0 - max(dot(n, v), 0.0), 2.4);
-  vec3 c = col * (skyL * (0.22 + 0.28 * hemi) + sunC * 0.72 * wrap) * ao;
-  c += mix(vec3(1.0, 0.93, 0.84), skyL, 0.35) * rim * 0.3;
+  vec3 ab = inW ? mix(vec3(1.0), absorbK(dep * 0.35), 0.12) : vec3(1.0);
+  vec3 sunC = vec3(1.0, 0.9, 0.72) * ab;
+  vec3 skyL = mix(vec3(0.16, 0.32, 0.42), vec3(0.55, 0.72, 0.82), clamp(0.5 + 0.5 * nW.y, 0.0, 1.0)) * ab;
+  vec3 c = col * (skyL * (0.12 + 0.22 * hemi) + sunC * 0.95 * wrap) * ao;
+  c *= mix(0.28, 1.0, smoothstep(0.05, 0.38, max(dot(n, v), 0.0)));
+  {
+    float luma = dot(c, vec3(0.3, 0.5, 0.2));
+    c = mix(vec3(luma), c, 1.32);
+  }
   if (uQ > 1.5 && part <= 4) { // 白猫はつやを抑え、黒犬はわずかに残す
     float sheen = pow(1.0 - max(dot(n, v), 0.0), 3.0);
     float sheenAmt = vSpecies > 0.5 ? 0.16 : 0.04;
@@ -824,7 +851,21 @@ void main(){
   if (uQ > 1.5 && part <= 4 && vSpecies > 0.5) spec += pow(max(dot(reflect(-L, n), v), 0.0), 90.0) * 0.05;
   if (vFace > 29.5) { c = mix(c, c * vec3(0.82, 0.95, 1.08), 0.28); spec += 0.08; }
   if (gMetal > 0.01 && part <= 4) { spec += pow(max(dot(reflect(-L, n), v), 0.0), 18.0) * 0.30 * gMetal; c = mix(c, c * vec3(0.90, 0.97, 1.08) + skyL * 0.07, 0.6 * gMetal); }
-  gl_FragColor = vec4(c + sunC * spec + gEm * (part <= 4 ? 1.0 : 0.0), 1.0);
+  if (part <= 4 && vKo < 0.5) {
+    float lit = clamp(wrap * 0.9 + 0.12, 0.12, 1.0);
+    float edge = pow(1.0 - max(dot(n, v), 0.0), 2.4);
+    if (vSpecies > 0.5) c = vec3(0.012, 0.012, 0.015) * (0.35 + 2.2 * lit) + vec3(0.05, 0.14, 0.42) * edge * 0.22;
+    else c = vec3(0.97, 0.96, 0.94) * (0.42 + 0.58 * lit) * mix(0.35, 1.0, smoothstep(0.0, 0.35, max(dot(n, v), 0.0)));
+    spec = vSpecies > 0.5 ? spec * 0.2 : 0.0;
+  }
+  if (part >= 11 && vKo < 0.5) {
+    vec3 teamG = vSpecies > 0.5 ? vec3(0.04, 0.2, 0.95) : vec3(1.0, 0.26, 0.0);
+    c = teamG * clamp(wrap * 0.7 + 0.28, 0.22, 1.0);
+  }
+  if (part >= 9 && part <= 10 && vKo < 0.5) {
+    c = (vSpecies > 0.5 ? vec3(0.12, 0.42, 1.0) : vec3(1.0, 0.38, 0.02)) * clamp(wrap * 0.65 + 0.35, 0.3, 1.0);
+  }
+  gl_FragColor = vec4(c + sunC * spec + gEm * (part <= 4 ? 0.0 : 1.0), 1.0);
   {
     vec3 aura = vec3(0.55, 0.45, 1.0);
     float j = floor(vJob + 0.5);
@@ -839,20 +880,20 @@ void main(){
     else if (j < 8.5) aura = vec3(0.25, 0.7, 1.0);
     else aura = vec3(1.0, 0.5, 0.72);
     float rimA = pow(1.0 - max(dot(normalize(vN), normalize(vView)), 0.0), 2.0);
-    vec3 teamC = vSpecies > 0.5 ? vec3(0.25, 0.55, 1.0) : vec3(1.0, 0.42, 0.12);
-    gl_FragColor.rgb += teamC * rimA * (vBoss > 0.5 ? 1.45 : 1.25);
-    gl_FragColor.rgb += aura * rimA * (vBoss > 0.5 ? 0.35 : 0.16);
-    if (vForm > 0.5) gl_FragColor.rgb += aura * (vBoss > 0.5 ? 0.42 : 0.22);
+    vec3 teamC = vSpecies > 0.5 ? vec3(0.12, 0.38, 1.0) : vec3(1.0, 0.28, 0.0);
+    if (vKo < 0.5 && part > 4) {
+      gl_FragColor.rgb += teamC * rimA * (vBoss > 0.5 ? 0.4 : 0.12);
+      if (vBoss > 0.5) gl_FragColor.rgb += vec3(1.0, 0.72, 0.2) * rimA * 0.25;
+    }
     if (part >= 8 && part < 11) gl_FragColor.rgb = mix(gl_FragColor.rgb, aura, 0.4);
     if (part >= 11) gl_FragColor.rgb = mix(gl_FragColor.rgb, aura, vBoss > 0.5 ? 0.28 : 0.14);
     if (vBuff > 0.5) gl_FragColor.rgb += vec3(1.0, 0.86, 0.3) * 0.38;
     if (vIce > 0.5) gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.65, 0.88, 1.0), 0.55);
     if (vFlash > 0.5) gl_FragColor.rgb = mix(gl_FragColor.rgb, teamC, 0.42);
     if (vKo > 0.5) {
-      float g = dot(gl_FragColor.rgb, vec3(0.30, 0.45, 0.25));
-      gl_FragColor.rgb = vec3(g * 0.62, g * 0.7, g * 0.78);
+      gl_FragColor.rgb = vec3(0.16, 0.16, 0.18);
     } else {
-      gl_FragColor.rgb = mix(gl_FragColor.rgb, gl_FragColor.rgb * vec3(1.15, 0.45, 0.32), (1.0 - vHp) * 0.55);
+      gl_FragColor.rgb = mix(gl_FragColor.rgb, gl_FragColor.rgb * vec3(1.05, 0.55, 0.4), (1.0 - vHp) * 0.12);
     }
   }
   gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, smoothstep(fogNear, fogFar, vFogDepth));
@@ -870,7 +911,7 @@ export function makeCatMaterial(faceTex, shared) {
     vertexShader: VERT, fragmentShader: FRAG,
     uniforms: {
       uTime: { value: 0 }, uAnimFrom: { value: 0 }, uFaces: { value: faceTex },
-      fogColor: sh.fogColor || { value: new THREE.Color(0x8fbdd8) }, fogNear: sh.fogNear || { value: 24 }, fogFar: sh.fogFar || { value: 70 },
+      fogColor: sh.fogColor || { value: new THREE.Color(0x0c4e66) }, fogNear: sh.fogNear || { value: 34 }, fogFar: sh.fogFar || { value: 80 },
       uQ: sh.uQ || { value: 3 }, uOcean: sh.uOcean || { value: 5.8 }, uShallow: sh.uShallow || { value: new THREE.Color(0x5fd2e4) }, uDeep: sh.uDeep || { value: new THREE.Color(0x1d6a9c) }, uWK: sh.uWK || { value: 0.42 },
     },
   });

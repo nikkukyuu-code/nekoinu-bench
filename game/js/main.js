@@ -1,22 +1,22 @@
 // 猫ベンチ — 3D ねこ注ぎベンチマーク (three.js 描画 + 猫出しからの落下と水中の泳ぎを Web Worker で計算)
 import * as THREE from './vendor/three.module.min.js';
-import { catKind, catFace, catMotion, catPhase, catScale, OPEN_R, OPEN_Y, SKY_PAD, bucketYOf, worldDims, oceanSurface, SWIM_TYPES, swimTypeOf } from './physics-core.js?v=20261209122346';
-import { buildUnderwater, U as WU } from './underwater.js?v=20261209122346';
-import { createQuality, parseForcedTier, TIERS } from './quality.js?v=20261209122346';
-import { createPost } from './post.js?v=20261209122346';
-import { BUILD_TIME } from './version.js?v=20261209122346';
-import { DESIGN_N } from './designs.js?v=20261209122346';
-import { pickShowPose, pruneShowPoses, showPoseName, uiLang, evalShowPose, composeShow, showPoseDef, dbg as poseDbg, SHOW_POSE_N } from './showposes.js?v=20261209122346';
-import { kindInfo, makeFaceAtlas, makeCatGeometry, makeCatMaterial, FACES, MOTIONS, POSES, catPose } from './cats.js?v=20261209122346';
-import { dogInfo, dogKind, dogScale, DOG_N } from './dogs.js?v=20261209122346';
-import { JOBS, FIGHT_MOTIONS, jobOf, motionOf, shouldSpawnBoss, BOSS_SCALE } from './fight.js?v=20261209122346';
-import { createCombatFx } from './combatfx.js?v=20261209122346';
-import * as fx from './fx.js?v=20261209122346';
-import { detectDevice, detectDeviceSync, parseDeviceLine, friendlyDeviceLabel, isMobileLike, deviceClass, canRankMode, RANK_LOCK_MSG } from './device.js?v=20261209122346';
-import * as rank from './rank.js?v=20261209122346';
-import { createBoost, BOOST_FPS } from './boost.js?v=20261209122346';
-import { createBoostFx } from './boostfx.js?v=20261209122346';
-import { createPace, PACE_TARGET, PACE_FLOOR, rateMaxOf } from './pace.js?v=20261209122346';
+import { catKind, catFace, catMotion, catPhase, catScale, OPEN_R, OPEN_Y, SKY_PAD, bucketYOf, worldDims, oceanSurface, SWIM_TYPES, swimTypeOf } from './physics-core.js?v=20261209124503';
+import { buildUnderwater, U as WU } from './underwater.js?v=20261209124503';
+import { createQuality, parseForcedTier, TIERS } from './quality.js?v=20261209124503';
+import { createPost } from './post.js?v=20261209124503';
+import { BUILD_TIME } from './version.js?v=20261209124503';
+import { DESIGN_N } from './designs.js?v=20261209124503';
+import { pickShowPose, pruneShowPoses, showPoseName, uiLang, evalShowPose, composeShow, showPoseDef, dbg as poseDbg, SHOW_POSE_N } from './showposes.js?v=20261209124503';
+import { kindInfo, makeFaceAtlas, makeCatGeometry, makeCatMaterial, FACES, MOTIONS, POSES, catPose } from './cats.js?v=20261209124503';
+import { dogInfo, dogKind, dogScale, DOG_N } from './dogs.js?v=20261209124503';
+import { JOBS, FIGHT_MOTIONS, jobOf, motionOf, shouldSpawnBoss, BOSS_SCALE } from './fight.js?v=20261209124503';
+import { createCombatFx } from './combatfx.js?v=20261209124503';
+import * as fx from './fx.js?v=20261209124503';
+import { detectDevice, detectDeviceSync, parseDeviceLine, friendlyDeviceLabel, isMobileLike, deviceClass, canRankMode, RANK_LOCK_MSG } from './device.js?v=20261209124503';
+import * as rank from './rank.js?v=20261209124503';
+import { createBoost, BOOST_FPS } from './boost.js?v=20261209124503';
+import { createBoostFx } from './boostfx.js?v=20261209124503';
+import { createPace, PACE_TARGET, PACE_FLOOR, rateMaxOf } from './pace.js?v=20261209124503';
 
 const $ = (id) => document.getElementById(id);
 const RUN_SEC = 60;
@@ -62,7 +62,7 @@ const shotMode = /(?:^|[?&])shot=/.test(location.search);
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance', stencil: false, depth: true, preserveDrawingBuffer: shotMode, failIfMajorPerformanceCaveat: false });
 renderer.setClearColor(0x87c6ef, 1);
 // 画質：トーンマップは ACES。影は動かない岩・サンゴだけが落とすので、地形を作ったときに1回だけ描く（毎フレームのコストなし）。
-renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.92;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 200);
@@ -71,8 +71,8 @@ const lookHold = new THREE.Vector3(0, 7.6, -2.2);
 let lastSpot = null;
 let focusOn = lsGet('nekoinu-focus-v1') !== '0';
 const combatFx = createCombatFx(scene, camera);
-const hemi = new THREE.HemisphereLight(0xdff2ff, 0x2a6f8a, 0.9); scene.add(hemi);
-const sun = new THREE.DirectionalLight(0xfff0d0, 2.6); sun.position.set(7, 28, 5);
+const hemi = new THREE.HemisphereLight(0x3a9ec0, 0x082838, 0.38); scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xffe2b0, 3.15); sun.position.set(7, 28, 5);
 sun.castShadow = true; sun.shadow.bias = -0.003; sun.shadow.normalBias = 0.10; scene.add(sun); scene.add(sun.target);
 scene.environment = null;
 const faceTex = makeFaceAtlas();
@@ -114,7 +114,7 @@ function shadowSetup() {
 function applyTier(t, first) {
   quality.tier = t; qcfg = TIERS[t];
   if (aq) aq.setTier(qcfg);
-  hemi.intensity = 0.9; renderer.toneMappingExposure = 1.0;
+  hemi.intensity = 0.38; renderer.toneMappingExposure = 0.92;
   if (!first) { resize(); shadowSetup(); }
 }
 const hiActive = () => Math.min(M.hi, qcfg.hi[QK]);
@@ -176,7 +176,7 @@ function buildWorld(mode, demo = false) {
   sceneRoot = new THREE.Group(); scene.add(sceneRoot);
   const { hx, hz, H } = M;
   // 上は空、中ほどに水面、下は水中（砂・岩・海藻・光の筋・泡）。水槽も囲いもない。
-  scene.background = new THREE.Color(0x87c6ef);
+  scene.background = new THREE.Color(0x0e6294);
   aq = buildUnderwater(sceneRoot, { hx, hz, H, r: M.r, zNear: M.zNear, zFar: M.zFar }, { renderer });
   aq.setTier(qcfg); shadowSetup();
   waterY = oceanSurface(H);
@@ -304,10 +304,8 @@ function resize() {
   }
   camera.updateProjectionMatrix();
   postW({ t: 'view', camX: camera.position.x, camY: camera.position.y, camZ: camera.position.z, lookY });
-  const zFog0 = (M.zNear ?? 3) + ((M.zFar ?? -52) - (M.zNear ?? 3)) * 0.18;
-  const zFog1 = (M.zFar ?? -52) + 1;
-  const fogNear = Math.max(4, camera.position.z - zFog0);
-  const fogFar = Math.max(fogNear + 8, camera.position.z - zFog1);
+  const fogNear = 34;
+  const fogFar = 80;
   if (aq && aq.setFog) aq.setFog(fogNear, fogFar);
   else { WU.fogNear.value = fogNear; WU.fogFar.value = fogFar; }
   // 画面の描き込みサイズ（MSAA つきのオフスクリーン）と、水平線の画面内位置
@@ -353,7 +351,7 @@ try { setDeviceName(detectDeviceSync()); } catch (_) {}
 detectDevice().then(setDeviceName);
 
 /* ---------- physics worker ---------- */
-const worker = new Worker(new URL('./physics-worker.js?v=20261209122346', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./physics-worker.js?v=20261209124503', import.meta.url), { type: 'module' });
 let physReady = false, physVersion = '';
 function postW(m, tr) { worker.postMessage(m, tr || []); }
 function releaseSnap(m) {
@@ -420,7 +418,7 @@ function writeLook(at, slot, id, swim, m4) {
   writeVital(at, slot, m4);
 }
 
-function writeMatrix(arr, slot, pose, p, s) {
+function writeMatrix(arr, slot, pose, p, s, upright) {
   let x = pose[p + 3], y = pose[p + 4], z = pose[p + 5], w = pose[p + 6];
   let ql = x * x + y * y + z * z + w * w;
   if (!Number.isFinite(x + y + z + w + pose[p] + pose[p + 1] + pose[p + 2] + s) || ql < 1e-8) { x = 0; y = 0; z = 0; w = 1; ql = 1; s = Math.max(s, 1e-3); }
@@ -431,6 +429,13 @@ function writeMatrix(arr, slot, pose, p, s) {
   arr[o] = (1 - (yy + zz)) * s; arr[o + 1] = (xy + wz) * s; arr[o + 2] = (xz - wy) * s; arr[o + 3] = 0;
   arr[o + 4] = (xy - wz) * s; arr[o + 5] = (1 - (xx + zz)) * s; arr[o + 6] = (yz + wx) * s; arr[o + 7] = 0;
   arr[o + 8] = (xz + wy) * s; arr[o + 9] = (yz - wx) * s; arr[o + 10] = (1 - (xx + yy)) * s; arr[o + 11] = 0;
+  if (upright) {
+    const yaw = Math.atan2(arr[o + 8], arr[o + 10]);
+    const c = Math.cos(yaw), sn = Math.sin(yaw);
+    arr[o] = c * s; arr[o + 1] = 0; arr[o + 2] = -sn * s;
+    arr[o + 4] = 0; arr[o + 5] = s; arr[o + 6] = 0;
+    arr[o + 8] = sn * s; arr[o + 9] = 0; arr[o + 10] = c * s;
+  }
   arr[o + 12] = pose[p]; arr[o + 13] = pose[p + 1]; arr[o + 14] = pose[p + 2]; arr[o + 15] = 1;
 }
 function writeMatrixAt(arr, slot, pose, p, s, tx, ty, tz) {
@@ -592,7 +597,7 @@ function consumeSnap() {
     const over = isOverlay(sh0, pose[p + 2]);
     const sc = unitScale(id, m4, r) * (sh0 && sh0.ph === 2 ? 1.18 : 1) * (over ? 0.001 : 1);
     if (applyLook(attrHi, s, id, slotIdHi, m4)) lookHiDirty = true;
-    writeMatrix(arrH, s, pose, p, sc); writeWig(wH, s, pose, p);
+    writeMatrix(arrH, s, pose, p, sc, !(m4 && ((m4[0] >> 1) & 1))); writeWig(wH, s, pose, p);
     const sh = showMap.get(id);
     if (sh && sh.ph === 2 && showPrev.get(id)?.ph !== 2) {
       const scr = screenOfCat(k); if (scr) fx.popTap(scr.x, scr.y, sh.kind === 4 ? '♡' : (sh.kind === 0 ? '♪' : '♡'));
@@ -603,7 +608,7 @@ function consumeSnap() {
     const over = isOverlay(sh0, pose[p + 2]);
     const sc = unitScale(id, m4, r) * (sh0 && sh0.ph === 2 ? 1.18 : 1) * (over ? 0.001 : 1);
     if (applyLook(attrLo, s, id, slotIdLo, m4)) lookLoDirty = true;
-    writeMatrix(arrL, s, pose, p, sc); writeWig(wL, s, pose, p);
+    writeMatrix(arrL, s, pose, p, sc, !(m4 && ((m4[0] >> 1) & 1))); writeWig(wL, s, pose, p);
   }
   catsHi.count = hiN; catsLo.count = loN; snapN = n; snapDirty = true;
   lookN = n; shownN = n;
@@ -1103,7 +1108,7 @@ function renderFrame(now) {
   if (useProbe) gpuSync();
   const t0 = performance.now();
   gpuBegin();
-  if (qcfg.post && post.ok && post.rt) post.render(scene, camera, { bloom: qcfg.bloom, wl: wlV, wob: qcfg.q >= 2 ? 1 : (qcfg.q >= 1 ? 0.5 : 0), time: now / 1000 });
+  if (qcfg.post && post.ok && post.rt) post.render(scene, camera, { bloom: qcfg.bloom * 0.35, wl: wlV, wob: qcfg.q >= 2 ? 1 : (qcfg.q >= 1 ? 0.5 : 0), time: now / 1000 });
   else renderer.render(scene, camera);
   gpuEnd();
   if (useProbe) { gpuSync(); gpuT.probeMs = performance.now() - t0; gpuT.n++; }
