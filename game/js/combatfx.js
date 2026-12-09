@@ -1,7 +1,7 @@
 // 猫VS犬ベンチ — 戦闘の見た目。斬撃・弾・火花・回復・体力バーは使い回し、同時に出す数を上限する。
 import * as THREE from './vendor/three.module.min.js';
-import { skillName } from './skills.js?v=20261209152024';
-import { createSpellFx, ELEM_CSS } from './spellfx.js?v=20261209152024';
+import { skillName } from './skills.js?v=20261209153624';
+import { createSpellFx, ELEM_CSS } from './spellfx.js?v=20261209153624';
 
 const BAR_MAX = 28;
 
@@ -19,7 +19,7 @@ function packDecode(p) {
 }
 
 export function createCombatFx(scene, camera) {
-  const spell = createSpellFx(scene);
+  const spell = createSpellFx(scene, camera);
   let fxQ = 2;
   let held = false;
   const slashGeo = new THREE.PlaneGeometry(1, 0.16);
@@ -29,14 +29,14 @@ export function createCombatFx(scene, camera) {
     1: new THREE.SphereGeometry(0.14, 8, 6),
     2: new THREE.ConeGeometry(0.18, 0.46, 4),
     3: new THREE.SphereGeometry(0.16, 8, 6),
-    4: new THREE.OctahedronGeometry(0.16, 0),
+    4: new THREE.BoxGeometry(0.08, 0.34, 0.12),
     5: new THREE.BoxGeometry(0.07, 0.07, 0.72),
     6: new THREE.SphereGeometry(0.15, 8, 5),
     7: new THREE.SphereGeometry(0.15, 8, 6),
     8: new THREE.RingGeometry(0.08, 0.22, 14),
     9: new THREE.ConeGeometry(0.09, 0.58, 6),
     10: new THREE.TorusGeometry(0.18, 0.045, 6, 12),
-    11: new THREE.OctahedronGeometry(0.22, 0),
+    11: new THREE.ConeGeometry(0.2, 0.55, 6),
     12: new THREE.SphereGeometry(0.09, 6, 4),
   };
   const elemTrail = (elem, team) => {
@@ -71,7 +71,7 @@ export function createCombatFx(scene, camera) {
     scene.add(m);
     pills.push({ m, life: 0, max: 0.45 });
   }
-  const markGeo = new THREE.OctahedronGeometry(0.16, 0);
+  const markGeo = new THREE.RingGeometry(0.1, 0.2, 16);
   const markMat = new THREE.MeshBasicMaterial({ color: 0xffaa44 });
   const marks = new THREE.InstancedMesh(markGeo, markMat, 16);
   marks.count = 0; marks.frustumCulled = false; marks.renderOrder = 8;
@@ -349,7 +349,7 @@ export function createCombatFx(scene, camera) {
         const o = i * 7;
         dummy.position.set(arr[o], arr[o + 1] + 0.35, arr[o + 2]);
         dummy.scale.setScalar(arr[o + 6] ? 1.4 : 0.9);
-        dummy.rotation.set(0, 0, 0);
+        dummy.rotation.set(-Math.PI / 2, 0, 0);
         dummy.updateMatrix();
         marks.setMatrixAt(i, dummy.matrix);
         c.setHex(arr[o + 3] ? 0x4aa3ff : 0xff8a3d);

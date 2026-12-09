@@ -1,11 +1,11 @@
 // 猫ベンチ — 泳ぎ専用 Web Worker。描画とは別スレッドで、ねこの泳ぎを固定 1/60 秒ステップで計算する。
 // ねこは猫出しの出口から空中に出て水面まで落ちる。出す間隔はメインスレッドが測った描画FPSに合わせて送ってくる。
 // 計算が実時間に遅れそうなときはこちらでも間隔を広げる（動きがスローモーションにならないように）。
-import { createSim, catKind, DT } from './physics-core.js?v=20261209152024';
-import { dogKind } from './dogs.js?v=20261209152024';
+import { createSim, catKind, DT } from './physics-core.js?v=20261209153624';
+import { dogKind } from './dogs.js?v=20261209153624';
 
 const RUN_MS = 60000, SNAP_MS = 16;
-let sim = null, mode = 'idle'; // idle | demo | run | settle
+let sim = null, mode = 'idle', frozen = false; // idle | demo | run | settle
 let runEnd = 0, autoPour = true, runKinds = new Uint8Array(3000), newKinds = [];
 let dogKinds = new Uint8Array(3000), newDogs = [];
 let bufPose = null, bufMeta = null, haveBuf = true, lastSnap = 0, paceT = 0, demoT = 0, pendingView = null;
@@ -32,6 +32,7 @@ function tick() {
     // 実時間ペースでステップする。遅れが大きいときはまとめすぎない（注ぎ側がゆるめる）。
     let n = Math.floor((t0 - paceT) / (DT * 1000));
     if (n > 5) { n = 5; paceT = t0; } else if (n > 0) paceT += n * DT * 1000;
+    if (frozen) n = 0;
     for (let i = 0; i < n; i++) {
       const nowS = performance.now();
       if (mode === 'run' && autoPour) {
@@ -125,6 +126,8 @@ onmessage = (e) => {
     catch (err) { postMessage({ t: 'bossErr', message: String(err && err.stack || err) }); }
     return;
   }
+  if (m.t === 'freeze') { frozen = !!m.on; return; }
+  if (m.t === 'placeBoss') { try { if (sim && sim.placeBosses) sim.placeBosses(); } catch (_) {} return; }
   if (m.t === 'call') { if (sim) sim.call(m.id | 0); return; }
   if (m.t === 'holdCall') { if (sim && sim.holdCalls) sim.holdCalls(m.sec); return; }
   if (m.t === 'view') { pendingView = m; if (sim && sim.setView) sim.setView(m); return; }

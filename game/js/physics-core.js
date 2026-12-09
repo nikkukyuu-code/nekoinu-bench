@@ -1392,6 +1392,21 @@ export function createSim(opt) {
     }
     return true;
   };
+  /** 確認用。ボスを画面の中央、水面の下に置く。 */
+  s.placeBosses = () => {
+    const pair = [[0, s.bossCatI], [1, s.bossDogI]];
+    for (let i = 0; i < pair.length; i++) {
+      const t = pair[i][0], k = pair[i][1];
+      if (k < 0 || k >= n) continue;
+      px[k] = t ? 2.4 : -2.4;
+      py[k] = 5.2;
+      pz[k] = -5.6;
+      air[k] = 0;
+      yaw[k] = t ? -0.8 : 0.8;
+      pit[k] = 0;
+      spd[k] = 0.4;
+    }
+  };
   s.fillMeta = (dst) => {
     for (let k = 0; k < n; k++) {
       const o = k * 4;

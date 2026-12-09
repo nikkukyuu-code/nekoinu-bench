@@ -1,7 +1,7 @@
 // 犬の共有メッシュ。球ではなく、先細りの筒・箱・錐で胴・首・頭・マズル・鼻・耳・脚・尾を組む。
 // 犬種差はインスタンス属性で、頂点シェーダーがマズルの長さ・耳の折れ・脚の長さ・尾の巻きを変える。
 import * as THREE from './vendor/three.module.min.js';
-import { NOISE_GLSL, WATERFOG_GLSL, CAUSTIC_GLSL } from './waterlib.js?v=20261209152024';
+import { NOISE_GLSL, WATERFOG_GLSL, CAUSTIC_GLSL } from './waterlib.js?v=20261209153624';
 
 function merge(list) {
   let nv = 0, ni = 0;

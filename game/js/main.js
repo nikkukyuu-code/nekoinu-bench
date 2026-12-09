@@ -1,23 +1,23 @@
 // 猫ベンチ — 3D ねこ注ぎベンチマーク (three.js 描画 + 猫出しからの落下と水中の泳ぎを Web Worker で計算)
 import * as THREE from './vendor/three.module.min.js';
-import { catKind, catFace, catMotion, catPhase, OPEN_R, OPEN_Y, SKY_PAD, bucketYOf, worldDims, oceanSurface, SWIM_TYPES, swimTypeOf } from './physics-core.js?v=20261209152024';
-import { buildUnderwater, U as WU } from './underwater.js?v=20261209152024';
-import { createQuality, parseForcedTier, TIERS } from './quality.js?v=20261209152024';
-import { createPost } from './post.js?v=20261209152024';
-import { BUILD_TIME } from './version.js?v=20261209152024';
-import { DESIGN_N } from './designs.js?v=20261209152024';
-import { pickShowPose, pruneShowPoses, showPoseName, uiLang, evalShowPose, composeShow, showPoseDef, dbg as poseDbg, SHOW_POSE_N } from './showposes.js?v=20261209152024';
-import { kindInfo, makeFaceAtlas, makeCatGeometry, makeCatMaterial, FACES, MOTIONS, POSES, catPose } from './cats.js?v=20261209152024';
-import { dogInfo, dogKind, dogScale, fighterScale, DOG_N } from './dogs.js?v=20261209152024';
-import { makeDogGeometry, makeDogMaterial } from './dogmesh.js?v=20261209152024';
-import { JOBS, FIGHT_MOTIONS, jobOf, motionOf, shouldSpawnBoss, BOSS_SCALE } from './fight.js?v=20261209152024';
-import { createCombatFx } from './combatfx.js?v=20261209152024';
-import * as fx from './fx.js?v=20261209152024';
-import { detectDevice, detectDeviceSync, parseDeviceLine, friendlyDeviceLabel, isMobileLike, deviceClass, canRankMode, RANK_LOCK_MSG } from './device.js?v=20261209152024';
-import * as rank from './rank.js?v=20261209152024';
-import { createBoost, BOOST_FPS } from './boost.js?v=20261209152024';
-import { createBoostFx } from './boostfx.js?v=20261209152024';
-import { createPace, PACE_TARGET, PACE_FLOOR, rateMaxOf } from './pace.js?v=20261209152024';
+import { catKind, catFace, catMotion, catPhase, OPEN_R, OPEN_Y, SKY_PAD, bucketYOf, worldDims, oceanSurface, SWIM_TYPES, swimTypeOf } from './physics-core.js?v=20261209153624';
+import { buildUnderwater, U as WU } from './underwater.js?v=20261209153624';
+import { createQuality, parseForcedTier, TIERS } from './quality.js?v=20261209153624';
+import { createPost } from './post.js?v=20261209153624';
+import { BUILD_TIME } from './version.js?v=20261209153624';
+import { DESIGN_N } from './designs.js?v=20261209153624';
+import { pickShowPose, pruneShowPoses, showPoseName, uiLang, evalShowPose, composeShow, showPoseDef, dbg as poseDbg, SHOW_POSE_N } from './showposes.js?v=20261209153624';
+import { kindInfo, makeFaceAtlas, makeCatGeometry, makeCatMaterial, FACES, MOTIONS, POSES, catPose } from './cats.js?v=20261209153624';
+import { dogInfo, dogKind, dogScale, fighterScale, DOG_N } from './dogs.js?v=20261209153624';
+import { makeDogGeometry, makeDogMaterial } from './dogmesh.js?v=20261209153624';
+import { JOBS, FIGHT_MOTIONS, jobOf, motionOf, shouldSpawnBoss, BOSS_SCALE } from './fight.js?v=20261209153624';
+import { createCombatFx } from './combatfx.js?v=20261209153624';
+import * as fx from './fx.js?v=20261209153624';
+import { detectDevice, detectDeviceSync, parseDeviceLine, friendlyDeviceLabel, isMobileLike, deviceClass, canRankMode, RANK_LOCK_MSG } from './device.js?v=20261209153624';
+import * as rank from './rank.js?v=20261209153624';
+import { createBoost, BOOST_FPS } from './boost.js?v=20261209153624';
+import { createBoostFx } from './boostfx.js?v=20261209153624';
+import { createPace, PACE_TARGET, PACE_FLOOR, rateMaxOf } from './pace.js?v=20261209153624';
 
 const $ = (id) => document.getElementById(id);
 const RUN_SEC = 60;
@@ -372,7 +372,7 @@ try { setDeviceName(detectDeviceSync()); } catch (_) {}
 detectDevice().then(setDeviceName);
 
 /* ---------- physics worker ---------- */
-const worker = new Worker(new URL('./physics-worker.js?v=20261209152024', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./physics-worker.js?v=20261209153624', import.meta.url), { type: 'module' });
 let physReady = false, physVersion = '';
 function postW(m, tr) { worker.postMessage(m, tr || []); }
 function releaseSnap(m) {
@@ -1505,4 +1505,6 @@ Object.defineProperties(window.__nb, Object.getOwnPropertyDescriptors({
   debugElapsed(sec) { if (state === 'run') runStart = performance.now() - sec * 1000; return Math.max(0, RUN_SEC - sec); },
   previewSpell(kind) { if (combatFx.hold) combatFx.hold(false); if (combatFx.preview) combatFx.preview(kind); return kind; },
   holdSpell(on) { if (combatFx.hold) combatFx.hold(!!on); },
+  freezeSim(on) { postW({ t: 'freeze', on: !!on }); },
+  placeBoss() { postW({ t: 'placeBoss' }); },
 }));
