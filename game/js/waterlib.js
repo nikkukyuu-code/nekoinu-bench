@@ -3,9 +3,9 @@ import * as THREE from './vendor/three.module.min.js';
 
 /** 水の色（sRGB の16進で書き、THREE.Color が作業用の線形に直す）。浅いほど明るい緑がかった青、深いほど青。 */
 export const WATER = {
-  shallow: new THREE.Color(0x86ecea),
-  deep: new THREE.Color(0x2f9bc8),
-  k: 0.30, // 深さ k で色がdeepに近づく速さ
+  shallow: new THREE.Color(0x128ea4),
+  deep: new THREE.Color(0x06324e),
+  k: 0.42, // 深さ k で色がdeepに近づく速さ
   /** 水面から depth だけ下の「遠くの水の色」（ドームと霧の色をそろえる） */
   at(depth, out = new THREE.Color()) { return out.copy(this.deep).lerp(this.shallow, Math.exp(-depth * this.k)); },
 };

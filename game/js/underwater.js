@@ -1,9 +1,9 @@
 // 猫ベンチ — 景色（描画専用）。上は空と猫出し、その下に水面、さらに下は水中。水槽のガラスや枠は描かない。魚は出さない。
 // 画質ティア（低・中・高・最高）で、雲・波・光の筋・コースティクス・泡・プランクトン・海藻・影の量が変わる。
 import * as THREE from './vendor/three.module.min.js';
-import { FLOOR_Y, seabedDecor, seabedSize, oceanSurface } from './physics-core.js?v=20261209122346';
-import { buildReef } from './reef.js?v=20261209122346';
-import { WATER, NOISE_GLSL, SKY_GLSL, WATERFOG_GLSL, CAUSTIC_GLSL, tileNoise, fbmTile, heightToNormalRG } from './waterlib.js?v=20261209122346';
+import { FLOOR_Y, seabedDecor, seabedSize, oceanSurface } from './physics-core.js?v=20261209123310';
+import { buildReef } from './reef.js?v=20261209123310';
+import { WATER, NOISE_GLSL, SKY_GLSL, WATERFOG_GLSL, CAUSTIC_GLSL, tileNoise, fbmTile, heightToNormalRG } from './waterlib.js?v=20261209123310';
 
 const mulberry = (a) => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -14,7 +14,7 @@ export const U = {
   uShallow: { value: WATER.shallow }, uDeep: { value: WATER.deep }, uWK: { value: WATER.k },
   uRip: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, -1e4, 0)) },
   uRays: { value: 1 }, uPx: { value: 800 },
-  fogColor: { value: new THREE.Color(0x8fbdd8) }, fogNear: { value: 24 }, fogFar: { value: 70 },
+  fogColor: { value: new THREE.Color(0x0c4e66) }, fogNear: { value: 32 }, fogFar: { value: 78 },
 };
 
 /* ---------- 手続きテクスチャ（外部画像なし） ---------- */
@@ -111,7 +111,7 @@ export function buildUnderwater(root, d, ctx = {}) {
   const aniso = renderer ? Math.min(8, renderer.capabilities.getMaxAnisotropy()) : 4;
   const group = new THREE.Group(); root.add(group);
   const aq = { key, oceanY, group, parts: {}, zMid, U, tier: 3 };
-  const fogColor = WATER.at(1.35); aq.fogColor = fogColor; U.fogColor.value.copy(fogColor);
+  const fogColor = WATER.at(2.6); aq.fogColor = fogColor; U.fogColor.value.copy(fogColor).multiplyScalar(0.82);
   aq.setFog = (near, far) => { U.fogNear.value = near; U.fogFar.value = far; };
   const lightsOn = !!renderer;
 

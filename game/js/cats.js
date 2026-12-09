@@ -1,9 +1,9 @@
 // 猫ベンチ — 1000 kinds of cats, 48 facial expressions, 30 land + 18 swim motions, 30 cute static poses (vertex shader).
 // Everything is drawn by ONE InstancedMesh + ONE ShaderMaterial so thousands of cats stay cheap.
 import * as THREE from './vendor/three.module.min.js';
-import { NOISE_GLSL, WATERFOG_GLSL, CAUSTIC_GLSL } from './waterlib.js?v=20261209122346';
-import { COAT_GLSL } from './coat.js?v=20261209122346';
-import { designs, DESIGN_N } from './designs.js?v=20261209122346';
+import { NOISE_GLSL, WATERFOG_GLSL, CAUSTIC_GLSL } from './waterlib.js?v=20261209123310';
+import { COAT_GLSL } from './coat.js?v=20261209123310';
+import { designs, DESIGN_N } from './designs.js?v=20261209123310';
 
 export const COLORS = [
   ['しろ', 0xf6f1ea], ['くろ', 0x2b2627], ['ちゃトラ', 0xe8963f], ['はいいろ', 0x9a9a9e], ['クリーム', 0xf2d6a2],
@@ -755,8 +755,13 @@ void main(){
     col = coatC;
     {
       float shade = clamp(dot(col, vec3(0.25, 0.55, 0.2)), 0.2, 1.0);
-      if (vSpecies > 0.5) col = vec3(0.055, 0.05, 0.055) * (0.7 + 0.7 * shade);
-      else col = vec3(0.74, 0.72, 0.68) * (0.86 + 0.18 * shade);
+      if (vSpecies > 0.5) col = vec3(0.04, 0.038, 0.045) * (0.55 + 0.9 * shade);
+      else col = vec3(0.82, 0.80, 0.76) * (0.72 + 0.38 * shade);
+      if (part == 1 && p.z > 0.42 && abs(p.x) < 0.07 && abs(p.y - 0.02) < 0.05) col = vSpecies > 0.5 ? vec3(0.12, 0.1, 0.1) : vec3(0.95, 0.45, 0.5);
+      if (part == 1 && vSpecies < 0.5 && p.z > 0.32) {
+        float whisk = smoothstep(0.015, 0.0, abs(p.y - 0.06)) * smoothstep(0.08, 0.28, abs(p.x));
+        col = mix(col, vec3(0.2, 0.18, 0.16), whisk);
+      }
     }
     if (ear) {
       float inner = smoothstep(0.18, 0.03, length(vec2(abs(p.x) - 0.36, p.y - 0.76))) * smoothstep(-0.02, 0.10, p.z);
@@ -767,7 +772,7 @@ void main(){
       col = mix(col, pat >= 100 ? vC3 : vec3(1.0, 0.72, 0.78), pad * (pat >= 100 ? 0.7 : 0.55));
     }
   } else if (part >= 11) {
-    vec3 teamG = vSpecies > 0.5 ? vec3(0.16, 0.40, 0.92) : vec3(0.92, 0.38, 0.08);
+    vec3 teamG = vSpecies > 0.5 ? vec3(0.08, 0.28, 0.95) : vec3(1.0, 0.32, 0.02);
     vec3 metal = vec3(0.62, 0.64, 0.68);
     vec3 leather = vec3(0.42, 0.26, 0.12);
     float j = floor(vJob + 0.5);
@@ -776,7 +781,12 @@ void main(){
     col = mix(mix(leather, metal, plate), teamG, 0.42);
     if (robe > 0.5) col = mix(teamG, vec3(0.93, 0.88, 0.72), j > 1.5 && j < 2.5 ? 0.28 : 0.08);
     if (part == 15) col = teamG;
-    if (vBoss > 0.5) col = mix(col, teamG * 1.15, 0.22);
+    if (vBoss > 0.5) col = mix(col, vec3(0.95, 0.72, 0.2), 0.28);
+    float edge = step(0.92, vUv.x) + step(vUv.x, 0.08) + step(0.92, vUv.y) + step(vUv.y, 0.08);
+    col = mix(col, mix(teamG, vec3(0.95, 0.78, 0.28), 0.45), clamp(edge, 0.0, 1.0) * 0.65);
+    vec2 cell = fract(vUv * vec2(part == 12 ? 5.0 : 3.0, 3.0)) - 0.5;
+    float riv = smoothstep(0.16, 0.05, length(cell));
+    if (part == 12 || part == 11) col = mix(col, col * 0.45 + vec3(0.85, 0.7, 0.35), riv * 0.55);
   } else if (part == 7 || part == 10) { col = vec3(0.85, 0.62, 0.16); }
   else if (part == 9) {
     vec3 teamG = vSpecies > 0.5 ? vec3(0.2, 0.48, 0.95) : vec3(0.95, 0.4, 0.08);
@@ -796,19 +806,22 @@ void main(){
   if (uQ > 2.5 && part <= 4) { vec3 fn = vec3(noise(vObj * 31.0 + 1.7), noise(vObj * 38.0), noise(vObj * 27.0 + 4.1)) - 0.5; n = normalize(n + fn * 0.07); /* v39: 0.20→0.07 ざらざら（汚れ）に見える毛なみノイズを弱める */ }
   vec3 L = normalize(vec3(0.4, 0.9, 0.55));
   float ndl = dot(n, L);
-  float wrap = max(ndl * 0.55 + 0.45, 0.0);
-  float hemi = 0.5 + 0.5 * n.y;
-  float ao = 0.78 + 0.22 * smoothstep(-0.9, 0.15, p.y);
+  float wrap = max(ndl * 0.82 + 0.1, 0.05);
+  float hemi = 0.35 + 0.65 * n.y;
+  float ao = 0.55 + 0.45 * smoothstep(-0.9, 0.2, p.y);
   if (part == 0) ao *= 0.82 + 0.18 * smoothstep(0.12, -0.25, p.y);
   if (part == 2) ao *= 0.88 + 0.12 * n.y;
   float dep = max(uOcean - vWP.y, 0.0);
   bool inW = vWP.y < uOcean;
   vec3 ab = inW ? absorbK(dep * 0.35) : vec3(1.0);
-  vec3 sunC = vec3(1.0, 0.94, 0.82) * ab;
-  vec3 skyL = mix(vec3(0.50, 0.70, 0.76), vec3(0.92, 1.0, 1.0), clamp(0.5 + 0.5 * nW.y, 0.0, 1.0)) * ab;
-  float rim = pow(1.0 - max(dot(n, v), 0.0), 2.4);
-  vec3 c = col * (skyL * (0.22 + 0.28 * hemi) + sunC * 0.72 * wrap) * ao;
-  c += mix(vec3(1.0, 0.93, 0.84), skyL, 0.35) * rim * 0.3;
+  vec3 sunC = vec3(1.0, 0.9, 0.72) * ab;
+  vec3 skyL = mix(vec3(0.16, 0.32, 0.42), vec3(0.55, 0.72, 0.82), clamp(0.5 + 0.5 * nW.y, 0.0, 1.0)) * ab;
+  vec3 c = col * (skyL * (0.12 + 0.22 * hemi) + sunC * 0.95 * wrap) * ao;
+  c *= mix(0.18, 1.0, smoothstep(0.0, 0.32, max(dot(n, v), 0.0)));
+  {
+    float luma = dot(c, vec3(0.3, 0.5, 0.2));
+    c = mix(vec3(luma), c, 1.32);
+  }
   if (uQ > 1.5 && part <= 4) { // 白猫はつやを抑え、黒犬はわずかに残す
     float sheen = pow(1.0 - max(dot(n, v), 0.0), 3.0);
     float sheenAmt = vSpecies > 0.5 ? 0.16 : 0.04;
@@ -839,7 +852,7 @@ void main(){
     else if (j < 8.5) aura = vec3(0.25, 0.7, 1.0);
     else aura = vec3(1.0, 0.5, 0.72);
     float rimA = pow(1.0 - max(dot(normalize(vN), normalize(vView)), 0.0), 2.0);
-    vec3 teamC = vSpecies > 0.5 ? vec3(0.25, 0.55, 1.0) : vec3(1.0, 0.42, 0.12);
+    vec3 teamC = vSpecies > 0.5 ? vec3(0.08, 0.32, 1.0) : vec3(1.0, 0.32, 0.02);
     gl_FragColor.rgb += teamC * rimA * (vBoss > 0.5 ? 1.45 : 1.25);
     gl_FragColor.rgb += aura * rimA * (vBoss > 0.5 ? 0.35 : 0.16);
     if (vForm > 0.5) gl_FragColor.rgb += aura * (vBoss > 0.5 ? 0.42 : 0.22);
@@ -870,7 +883,7 @@ export function makeCatMaterial(faceTex, shared) {
     vertexShader: VERT, fragmentShader: FRAG,
     uniforms: {
       uTime: { value: 0 }, uAnimFrom: { value: 0 }, uFaces: { value: faceTex },
-      fogColor: sh.fogColor || { value: new THREE.Color(0x8fbdd8) }, fogNear: sh.fogNear || { value: 24 }, fogFar: sh.fogFar || { value: 70 },
+      fogColor: sh.fogColor || { value: new THREE.Color(0x0c4e66) }, fogNear: sh.fogNear || { value: 34 }, fogFar: sh.fogFar || { value: 80 },
       uQ: sh.uQ || { value: 3 }, uOcean: sh.uOcean || { value: 5.8 }, uShallow: sh.uShallow || { value: new THREE.Color(0x5fd2e4) }, uDeep: sh.uDeep || { value: new THREE.Color(0x1d6a9c) }, uWK: sh.uWK || { value: 0.42 },
     },
   });
