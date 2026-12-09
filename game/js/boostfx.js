@@ -39,7 +39,7 @@ export function createBoostFx(fx) {
     /** 「ブースト発動！」 */
     start() {
       const t = document.createElement('div'); t.className = 'bst-title'; t.textContent = 'ブースト発動！'; addTemp(t, 2200);
-      doFlash(1); setShake(1); fx.confetti(40, innerWidth / 2, innerHeight * 0.35, 1); fx.boostSfx(0);
+      doFlash(1); setShake(1); fx.confetti(12, innerWidth / 2, innerHeight * 0.18, 0.45); fx.boostSfx(0);
     },
     /** 「倍猫投入！ ×N」 level 1〜4 */
     double(mult, level) {
@@ -48,7 +48,7 @@ export function createBoostFx(fx) {
       const m = document.createElement('div'); m.className = 'bst-dbl-m'; m.textContent = '×' + mult;
       w.append(a, m); addTemp(w, 2300);
       rays(level); doFlash(level); setShake(level); emojis(level);
-      fx.confetti([0, 36, 70, 120, 200, 260, 260][level], innerWidth / 2, innerHeight * 0.4, 0.9 + level * 0.25);
+      fx.confetti([0, 8, 14, 22, 36, 48, 48][level], innerWidth / 2, innerHeight * 0.18, 0.45);
       if (level >= 3) fx.fireworks([0, 0, 0, 3, 6, 8, 10][level]);
       fx.boostSfx(level);
       setChip(mult, level, false);

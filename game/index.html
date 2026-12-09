@@ -5,7 +5,7 @@
 <!--nk-autoupdate--><script>
 /* 自動更新: 新しい版が公開されたら、安全なとき（タイトル画面など・試合中でない）だけ自動で読み込み直す。記録(localStorage)には触れない。 */
 (function () {
-  var PAGE_LABEL = '2026-12-09 13:48:31';
+  var PAGE_LABEL = '2026-12-09 14:44:47';
   var URL = '/nekoinu-bench/version.json', KEY = 'nkReloadFor:nekoinu-bench', EVERY = 60;
   function safe() { try { return !!(document.querySelector('#screen-title.active, #screen-ranking.active') && !(document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName))); } catch (e) { return false; } }
   var busy = false;
@@ -33,7 +33,7 @@
   <title>猫VS犬ベンチ β｜猫と犬の水中バトル</title>
   <meta name="description" content="猫と犬を注いで水中で戦わせる3Dベンチマーク。20fpsを守って注ぐ速さを競い、残り20秒で巨大ボスが出現します。" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%F0%9F%90%B1%3C/text%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="css/style.css?v=20261209134831" />
+  <link rel="stylesheet" href="css/style.css?v=20261209144447" />
 
 </head>
 <body>
@@ -186,7 +186,7 @@
     </div>
   </div>
 
-  <script type="module" src="js/main.js?v=20261209134831"></script>
+  <script type="module" src="js/main.js?v=20261209144447"></script>
 
 <script>
 /* 共有ボタン: navigator.share → fallback copy + toast (X / LINE) */

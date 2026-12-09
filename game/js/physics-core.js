@@ -1,6 +1,6 @@
 // 猫VS犬ベンチ — 泳ぎ＋猫対犬の戦闘（Web Worker から使う。Node のテストからも同じものを使う）。
 import { JOBS, FIGHT_MOTIONS, JOB_STYLE, mageElement, BOSS_HP, BOSS_SCALE } from './fight.js';
-import { fighterScale } from './dogs.js';
+import { fighterScale, dogScale } from './dogs.js';
 import { skillsFor, SKILL_N } from './skills.js';
 // ねこは「猫出し」の出口から空中に出て、水面まで速く落ちて入水してから、最後まで魚のように泳ぎ続ける（積もらない・止まらない）。
 // 物理エンジンは使わず、空中の落下と、水中での魚の「泳ぎ方」（進行方向へ向く・なめらかに曲がる・壁や仲間をよける・群れる）を毎ステップ計算する。
@@ -559,10 +559,10 @@ export function createSim(opt) {
       let slot = laneOf[k];
       if (slot < 0 || slot > 29) slot = h32(Math.min(id[k], id[o]) * 13 + 5) % 30;
       const col = slot % 5, row = (slot / 5) | 0;
-      const cx = -2.8 + col * 1.4;
-      const gz = -1.5 - row * 1.65;
+      const cx = -3.1 + col * 1.55;
+      const gz = -1.5 - row * 1.85;
       const ranged = !!(JOB_STYLE[job[k]] || JOB_STYLE[1]).ranged;
-      const half = ranged ? 0.62 : 0.46;
+      const half = ranged ? 1.05 : 0.78;
       const gx = cx + (team[k] ? half : -half);
       dx += (gx - x) * 2.1;
       dz += (gz - z) * 2.1;
@@ -581,7 +581,7 @@ export function createSim(opt) {
           const dxe = px[foc] - x, dze = pz[foc] - z;
           const dist = Math.hypot(dxe, dze) || 1;
           const span = (rad[k] + rad[foc]) / Math.max(r * 2.05, 1e-4);
-          const want = (ranged ? 2.35 : 0.92) * Math.max(0.55, Math.min(1.15, span));
+          const want = (ranged ? 2.6 : 1.15) * Math.max(0.7, Math.min(1.85, span));
           gx = px[foc] - (dxe / dist) * want;
           gz = pz[foc] - (dze / dist) * want;
           const strafe = Math.sin(t * 2.4 + id[k] * 0.2) * (ranged ? 0.35 : 0.55);
@@ -787,7 +787,7 @@ export function createSim(opt) {
     if (z < -22 && type !== 1 && type !== 9 && type !== 10 && type !== 16) return;
     fx.push(type, x, y, z, x2, y2, z2, pack);
   }
-  const crown = (k) => (boss[k] ? 1.35 : (team[k] ? 0.82 : 0.42));
+  const crown = (k) => (boss[k] ? 2.1 : (team[k] ? 1.55 : 0.72));
   function packFx(job, team, boss, dmg, elem, crit) {
     return (job & 15) + ((team & 1) << 4) + (boss ? 32 : 0) + ((Math.max(0, Math.min(255, dmg | 0))) << 6) + ((elem & 7) << 14) + (crit ? 131072 : 0);
   }
@@ -1136,10 +1136,11 @@ export function createSim(opt) {
     flashT[k] = Math.max(flashT[k], far ? 0.16 : (boss[k] ? 0.55 : 0.3));
     if (far || xformFx >= 8) return;
     xformFx++;
-    const elem = team[k] ? 5 : 3;
-    const h = boss[k] ? 2.6 : 1.2;
+    const elem = team[k] ? 2 : 1;
+    const h = boss[k] ? 2.8 : 1.6;
     emitFx(4, px[k], py[k], pz[k], px[k], py[k] + h, pz[k], packFx(job[k], team[k], boss[k], 0, elem));
-    emitFx(boss[k] ? 6 : 8, px[k], py[k] + 0.15, pz[k], px[k], py[k] + 0.15, pz[k], packFx(job[k], team[k], boss[k], 0, team[k] ? 2 : 9));
+    emitFx(8, px[k], py[k] + 0.08, pz[k], px[k], py[k] + 0.08, pz[k], packFx(job[k], team[k], boss[k], 0, elem));
+    emitFx(11, px[k], py[k] + 0.7, pz[k], px[k], py[k] + 1.1, pz[k], packFx(job[k], team[k], boss[k], 0, elem));
   }
   function claimSlot(a, b) {
     let best = 0, bestS = 1e9;
@@ -1362,7 +1363,7 @@ export function createSim(opt) {
       if (team[k]) s.dogs--; else s.cats--;
       team[k] = t;
       boss[k] = 1;
-      rad[k] = r * (t === 1 ? fighterScale(id[k], true) : 1) * BOSS_SCALE;
+      rad[k] = r * (t === 1 ? dogScale(id[k]) : 1) * BOSS_SCALE;
       job[k] = t === 0 ? 4 : 8; // 猫王は騎士、犬王は竜騎士
       hp[k] = BOSS_HP; hpMax[k] = BOSS_HP;
       ko[k] = 0;
@@ -1467,7 +1468,8 @@ export function createSim(opt) {
     for (let k = 0; k < n; k++) {
       const o = k * 10;
       // 呼ばれている間はバイアスなしで、鼻が進行／カメラ方向を向く（モデルの前方は +Z）
-      const yw = callPh[k] ? yaw[k] : (yaw[k] - 0.5 * Math.sin(yaw[k]));
+      let yw = callPh[k] ? yaw[k] : (yaw[k] - 0.5 * Math.sin(yaw[k]));
+      if (!ko[k] && team[k] && (opp[k] >= 0 || formOn[k])) yw = -1.02;
       let pv = pit[k], rv = rol[k];
       if (callPh[k]) {
         if (pv > 0.22) pv = 0.22; else if (pv < -0.22) pv = -0.22;

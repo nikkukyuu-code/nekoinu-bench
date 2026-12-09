@@ -1,23 +1,23 @@
 // 猫ベンチ — 3D ねこ注ぎベンチマーク (three.js 描画 + 猫出しからの落下と水中の泳ぎを Web Worker で計算)
 import * as THREE from './vendor/three.module.min.js';
-import { catKind, catFace, catMotion, catPhase, OPEN_R, OPEN_Y, SKY_PAD, bucketYOf, worldDims, oceanSurface, SWIM_TYPES, swimTypeOf } from './physics-core.js?v=20261209134831';
-import { buildUnderwater, U as WU } from './underwater.js?v=20261209134831';
-import { createQuality, parseForcedTier, TIERS } from './quality.js?v=20261209134831';
-import { createPost } from './post.js?v=20261209134831';
-import { BUILD_TIME } from './version.js?v=20261209134831';
-import { DESIGN_N } from './designs.js?v=20261209134831';
-import { pickShowPose, pruneShowPoses, showPoseName, uiLang, evalShowPose, composeShow, showPoseDef, dbg as poseDbg, SHOW_POSE_N } from './showposes.js?v=20261209134831';
-import { kindInfo, makeFaceAtlas, makeCatGeometry, makeCatMaterial, FACES, MOTIONS, POSES, catPose } from './cats.js?v=20261209134831';
-import { dogInfo, dogKind, fighterScale, DOG_N } from './dogs.js?v=20261209134831';
-import { makeDogGeometry, makeDogMaterial } from './dogmesh.js?v=20261209134831';
-import { JOBS, FIGHT_MOTIONS, jobOf, motionOf, shouldSpawnBoss, BOSS_SCALE } from './fight.js?v=20261209134831';
-import { createCombatFx } from './combatfx.js?v=20261209134831';
-import * as fx from './fx.js?v=20261209134831';
-import { detectDevice, detectDeviceSync, parseDeviceLine, friendlyDeviceLabel, isMobileLike, deviceClass, canRankMode, RANK_LOCK_MSG } from './device.js?v=20261209134831';
-import * as rank from './rank.js?v=20261209134831';
-import { createBoost, BOOST_FPS } from './boost.js?v=20261209134831';
-import { createBoostFx } from './boostfx.js?v=20261209134831';
-import { createPace, PACE_TARGET, PACE_FLOOR, rateMaxOf } from './pace.js?v=20261209134831';
+import { catKind, catFace, catMotion, catPhase, OPEN_R, OPEN_Y, SKY_PAD, bucketYOf, worldDims, oceanSurface, SWIM_TYPES, swimTypeOf } from './physics-core.js?v=20261209144447';
+import { buildUnderwater, U as WU } from './underwater.js?v=20261209144447';
+import { createQuality, parseForcedTier, TIERS } from './quality.js?v=20261209144447';
+import { createPost } from './post.js?v=20261209144447';
+import { BUILD_TIME } from './version.js?v=20261209144447';
+import { DESIGN_N } from './designs.js?v=20261209144447';
+import { pickShowPose, pruneShowPoses, showPoseName, uiLang, evalShowPose, composeShow, showPoseDef, dbg as poseDbg, SHOW_POSE_N } from './showposes.js?v=20261209144447';
+import { kindInfo, makeFaceAtlas, makeCatGeometry, makeCatMaterial, FACES, MOTIONS, POSES, catPose } from './cats.js?v=20261209144447';
+import { dogInfo, dogKind, dogScale, fighterScale, DOG_N } from './dogs.js?v=20261209144447';
+import { makeDogGeometry, makeDogMaterial } from './dogmesh.js?v=20261209144447';
+import { JOBS, FIGHT_MOTIONS, jobOf, motionOf, shouldSpawnBoss, BOSS_SCALE } from './fight.js?v=20261209144447';
+import { createCombatFx } from './combatfx.js?v=20261209144447';
+import * as fx from './fx.js?v=20261209144447';
+import { detectDevice, detectDeviceSync, parseDeviceLine, friendlyDeviceLabel, isMobileLike, deviceClass, canRankMode, RANK_LOCK_MSG } from './device.js?v=20261209144447';
+import * as rank from './rank.js?v=20261209144447';
+import { createBoost, BOOST_FPS } from './boost.js?v=20261209144447';
+import { createBoostFx } from './boostfx.js?v=20261209144447';
+import { createPace, PACE_TARGET, PACE_FLOOR, rateMaxOf } from './pace.js?v=20261209144447';
 
 const $ = (id) => document.getElementById(id);
 const RUN_SEC = 60;
@@ -370,7 +370,7 @@ try { setDeviceName(detectDeviceSync()); } catch (_) {}
 detectDevice().then(setDeviceName);
 
 /* ---------- physics worker ---------- */
-const worker = new Worker(new URL('./physics-worker.js?v=20261209134831', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./physics-worker.js?v=20261209144447', import.meta.url), { type: 'module' });
 let physReady = false, physVersion = '';
 function postW(m, tr) { worker.postMessage(m, tr || []); }
 function releaseSnap(m) {
@@ -424,9 +424,9 @@ function unitScale(id, m4, r) {
   const boss = m4 && ((m4[0] >> 2) & 1);
   const form = m4 && ((m4[0] >> 7) & 1);
   const dog = isDogMeta(m4, id);
-  let sc = r * (boss && !dog ? 1 : fighterScale(id, dog));
+  let sc = boss ? r * (dog ? dogScale(id) : 1) : r * fighterScale(id, dog);
   if (boss) sc *= BOSS_SCALE * (form ? 1.18 : 1);
-  else if (form) sc *= 1.34;
+  else if (form) sc *= 1.62;
   return sc;
 }
 function writeLook(at, slot, id, swim, m4) {
@@ -447,10 +447,10 @@ function writeLook(at, slot, id, swim, m4) {
     at.params.setXYZW(slot, k.key, catFace(id, swim), catMotion(id, swim), k.accMask + 64 * k.accCol);
     at.des.setXYZ(slot, k.sc, k.am, k.sd);
     at.shape.setXYZW(slot, k.ear, k.tail, k.width, catPhase(id));
+    let pose = catPose(id);
+    if (swim && (pose === 3 || pose === 19)) pose = pose === 3 ? 4 : 14;
+    at.des.setW(slot, pose);
   }
-  let pose = catPose(id);
-  if (swim && (pose === 3 || pose === 19)) pose = pose === 3 ? 4 : 14; // 泳ぎ中はあおむけ・ふんぞりを使わない
-  at.des.setW(slot, pose);
   writeVital(at, slot, m4);
 }
 
@@ -1054,7 +1054,7 @@ function startCountdown() {
       num.style.animation = '';
     }
     fx.beep(i === 3 ? 0 : 1);
-    if (i === 3) { fx.confetti(24, innerWidth / 2, innerHeight * 0.4); cdTimers.push(setTimeout(() => cd.classList.remove('show'), 600)); state = 'run'; runStart = performance.now(); lastT = runStart; applyPaceMode(); pace.reset(); rateWinT = runStart; rateWinP = 0; ensureLo(curMode === 'pc' ? 32768 : 8192); postW({ t: 'start', auto: autoPour, interval: pace.interval }); fx.meow(); startTouchHint(runStart); }
+    if (i === 3) { fx.confetti(8, innerWidth / 2, innerHeight * 0.22, 0.45); cdTimers.push(setTimeout(() => cd.classList.remove('show'), 600)); state = 'run'; runStart = performance.now(); lastT = runStart; applyPaceMode(); pace.reset(); rateWinT = runStart; rateWinP = 0; ensureLo(curMode === 'pc' ? 32768 : 8192); postW({ t: 'start', auto: autoPour, interval: pace.interval }); fx.meow(); startTouchHint(runStart); }
   }, i * 850)));
 }
 
@@ -1256,7 +1256,7 @@ function loop() {
     }
     if (prevBest > 0 && !bestBroken && poured > prevBest) { bestBroken = true; fx.fanfare(); fx.fireworks(4); fx.confetti(120, innerWidth / 2, innerHeight * 0.3, 1.2); popBanner('🎉 ベスト更新！ 🎉', 'best', 2600); }
     let ms = 0; while (nextMilestone < MILESTONES.length && poured >= MILESTONES[nextMilestone]) ms = MILESTONES[nextMilestone++];
-    if (ms) { popBanner(`${ms.toLocaleString('ja-JP')}匹突破！`, 'ms', 1300); fx.chime(); fx.confetti(40, innerWidth / 2, innerHeight * 0.35, 0.8); }
+    if (ms) { popBanner(`${ms.toLocaleString('ja-JP')}匹突破！`, 'ms', 1300); fx.chime(); fx.confetti(10, innerWidth / 2, innerHeight * 0.22, 0.4); }
     if (now - rateWinT >= 1000) { catsPerSec = (poured - rateWinP) * 1000 / (now - rateWinT); rateWinP = poured; rateWinT = now; }
     if (poured > plopP && now - lastPlop > 90) { lastPlop = now; plopP = poured; fx.plop(); }
     // HUD は描画のあと（下）。終了は Worker の「done」（Worker 自身の時計で60秒）

@@ -278,8 +278,8 @@ export function createCombatFx(scene, camera) {
     const s = nums[ni]; ni = (ni + 1) % nums.length;
     s.el.textContent = text;
     s.el.style.color = color;
-    s.el.style.fontSize = big ? '28px' : '16px';
-    s.life = 0.85;
+    s.el.style.fontSize = big ? '16px' : '11px';
+    s.life = 0.48;
     s.x = x; s.y = yy; s.z = z;
   }
 
@@ -424,8 +424,8 @@ export function createCombatFx(scene, camera) {
         const o = i * 6;
         m.visible = true;
         m.position.set((duelBuf[o] + duelBuf[o + 3]) * 0.5, (duelBuf[o + 1] + duelBuf[o + 4]) * 0.5, (duelBuf[o + 2] + duelBuf[o + 5]) * 0.5);
-        m.scale.setScalar(1.55);
-        m.material.opacity = 0.28;
+        m.scale.setScalar(1.05);
+        m.material.opacity = 0.12;
         m.material.color.setHex(i % 2 ? 0xff3d00 : 0x2f9bff);
       }
       shake *= Math.exp(-dt * 5);
@@ -485,10 +485,10 @@ export function createCombatFx(scene, camera) {
       for (let i = 0; i < cnt; i++) {
         const it = picked[i];
         const p = it.k * 10;
-        const lift = it.boss ? 1.55 : it.team ? 0.78 : 0.38;
+        const lift = it.boss ? 2.15 : it.team ? 1.45 : 0.72;
         dummy.position.set(pose[p], pose[p + 1] + lift, pose[p + 2]);
         dummy.quaternion.copy(camera.quaternion);
-        dummy.scale.set(it.boss ? 2.4 : it.team ? 1.05 : 0.52, it.boss ? 1.7 : it.team ? 1 : 0.55, 1);
+        dummy.scale.set(it.boss ? 2.6 : it.team ? 1.45 : 0.72, it.boss ? 1.7 : it.team ? 1.15 : 0.58, 1);
         dummy.updateMatrix();
         bars.setMatrixAt(i, dummy.matrix);
         aFill.setX(i, it.hp);
