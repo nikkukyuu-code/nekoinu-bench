@@ -109,7 +109,7 @@ export function createSim(opt) {
   const ox = hx + 2, oy = 0.5, oz = -zLo, inv = 1 / CS;
   const ncell = nx * ny * nz;
   const cellStart = new Int32Array(ncell + 1), cellCnt = new Int32Array(ncell);
-  let cap = 32768, n = 0; // 計測中は消さない。出る量は最速の1割（PC約30匹/秒）。足りなければ倍々で伸ばす。
+  let cap = 32768, n = 0; // 計測中は消さない。出る量はいまの最速の3割（PC約9匹/秒）。足りなければ倍々で伸ばす。
   let px, py, pz, yaw, pit, rol, spd, omg, wph, tmr, stv, bsp, dep, age, sed, fwx, fwz, typ, air, sch, order, cellOf, pose, id, wand, wgo, callPh, callT, callKind;
   let team, hp, hpMax, ko, job, fmot, boss, atkLeft, knockT, kx, ky, kz, flashT, buffT, freezeT, sqOf, slotOf, focus, windT, windJ, skCd, lastSk, windSk, opp, formOn, xformT, pileX, pileY, pileZ, pileSet, vicT, laneOf;
   let xformFx = 0;
