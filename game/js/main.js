@@ -1,27 +1,27 @@
 // 猫ベンチ — 3D ねこ注ぎベンチマーク (three.js 描画 + 猫出しからの落下と水中の泳ぎを Web Worker で計算)
 import * as THREE from './vendor/three.module.min.js';
-import { catKind, catFace, catMotion, catPhase, catScale, OPEN_R, OPEN_Y, SKY_PAD, bucketYOf, worldDims, oceanSurface, SWIM_TYPES, swimTypeOf } from './physics-core.js?v=20261209120332';
-import { buildUnderwater, U as WU } from './underwater.js?v=20261209120332';
-import { createQuality, parseForcedTier, TIERS } from './quality.js?v=20261209120332';
-import { createPost } from './post.js?v=20261209120332';
-import { BUILD_TIME } from './version.js?v=20261209120332';
-import { DESIGN_N } from './designs.js?v=20261209120332';
-import { pickShowPose, pruneShowPoses, showPoseName, uiLang, evalShowPose, composeShow, showPoseDef, dbg as poseDbg, SHOW_POSE_N } from './showposes.js?v=20261209120332';
-import { kindInfo, makeFaceAtlas, makeCatGeometry, makeCatMaterial, FACES, MOTIONS, POSES, catPose } from './cats.js?v=20261209120332';
-import { dogInfo, dogKind, dogScale, DOG_N } from './dogs.js?v=20261209120332';
-import { JOBS, FIGHT_MOTIONS, jobOf, motionOf, shouldSpawnBoss, BOSS_SCALE } from './fight.js?v=20261209120332';
-import { createCombatFx } from './combatfx.js?v=20261209120332';
-import * as fx from './fx.js?v=20261209120332';
-import { detectDevice, detectDeviceSync, parseDeviceLine, friendlyDeviceLabel, isMobileLike, deviceClass, canRankMode, RANK_LOCK_MSG } from './device.js?v=20261209120332';
-import * as rank from './rank.js?v=20261209120332';
-import { createBoost, BOOST_FPS } from './boost.js?v=20261209120332';
-import { createBoostFx } from './boostfx.js?v=20261209120332';
-import { createPace, PACE_TARGET, PACE_FLOOR, rateMaxOf } from './pace.js?v=20261209120332';
+import { catKind, catFace, catMotion, catPhase, catScale, OPEN_R, OPEN_Y, SKY_PAD, bucketYOf, worldDims, oceanSurface, SWIM_TYPES, swimTypeOf } from './physics-core.js?v=20261209121048';
+import { buildUnderwater, U as WU } from './underwater.js?v=20261209121048';
+import { createQuality, parseForcedTier, TIERS } from './quality.js?v=20261209121048';
+import { createPost } from './post.js?v=20261209121048';
+import { BUILD_TIME } from './version.js?v=20261209121048';
+import { DESIGN_N } from './designs.js?v=20261209121048';
+import { pickShowPose, pruneShowPoses, showPoseName, uiLang, evalShowPose, composeShow, showPoseDef, dbg as poseDbg, SHOW_POSE_N } from './showposes.js?v=20261209121048';
+import { kindInfo, makeFaceAtlas, makeCatGeometry, makeCatMaterial, FACES, MOTIONS, POSES, catPose } from './cats.js?v=20261209121048';
+import { dogInfo, dogKind, dogScale, DOG_N } from './dogs.js?v=20261209121048';
+import { JOBS, FIGHT_MOTIONS, jobOf, motionOf, shouldSpawnBoss, BOSS_SCALE } from './fight.js?v=20261209121048';
+import { createCombatFx } from './combatfx.js?v=20261209121048';
+import * as fx from './fx.js?v=20261209121048';
+import { detectDevice, detectDeviceSync, parseDeviceLine, friendlyDeviceLabel, isMobileLike, deviceClass, canRankMode, RANK_LOCK_MSG } from './device.js?v=20261209121048';
+import * as rank from './rank.js?v=20261209121048';
+import { createBoost, BOOST_FPS } from './boost.js?v=20261209121048';
+import { createBoostFx } from './boostfx.js?v=20261209121048';
+import { createPace, PACE_TARGET, PACE_FLOOR, rateMaxOf } from './pace.js?v=20261209121048';
 
 const $ = (id) => document.getElementById(id);
 const RUN_SEC = 60;
 // ・ねこは猫出しの出口から一匹ずつ空中に出る。注ぐ速さ（匹/秒）は画面の描画FPS（約0.5秒で平滑）で調整する。
-// ・はじまりは最速（PC版 約30匹/秒＝約33ミリ秒に1匹、モバイル版 約7.5匹/秒＝約133ミリ秒に1匹。以前の1割）。24〜26fpsまで下がってきそうになったら先にゆるめ、20fpsは切らない。長いフレームは測らない。
+// ・はじまりは最速（PC版 約9匹/秒＝約111ミリ秒に1匹、モバイル版 約2.25匹/秒＝約444ミリ秒に1匹。いまの3割、元の3%）。24〜26fpsまで下がってきそうになったら先にゆるめ、20fpsは切らない。長いフレームは測らない。
 // ・空中は以前の10倍の速さで落ち、水面でしぶきと泡を出してから、水中では普通に泳ぐ。
 // ・泳ぎ（魚のように進行方向へ向く・壁や仲間をよける・群れる・14タイプ）は別スレッドの Web Worker で固定 1/60 秒ステップ。
 // ・ねこは最後まで泳ぎ続ける（積もらない・止まらない・計測中に消えない）。数が増えるほど描画は重くなり、注げる数はFPSが決める。
@@ -322,11 +322,11 @@ addEventListener('resize', resize);
 let state = 'title', runStart = 0, lastT = 0, rafN = 0, rendN = 0, fpsTrue = 60, fpsWinT = 0, fpsWinN = 0, autoPour = true, bucketX = 0, bucketTarget = 0, keyDir = 0, bucketVel = 0, bucketRot = 0, stepsPerSec = 0, totalSteps = 0, snapN = 0, catsPerSec = 0, rateWinT = 0, rateWinP = 0, lastPlop = 0, plopP = 0, workerDone = false;
 let inside = 0, poured = 0, runKinds = new Set(), nextMilestone = 0, prevBest = 0, bestBroken = false, token = null, fpsEma = 60;
 const pace = createPace();
-/* ブースト：倍率 liveMult を「注ぐ速さ」にかける（20fpsを守る pace はそのまま効く）。間隔の下限は 0.2ms（約5,000匹/秒。ブースト×64＝PC 約1,920匹/秒より十分上。どちらも以前の1割） */
+/* ブースト：倍率 liveMult を「注ぐ速さ」にかける（20fpsを守る pace はそのまま効く）。間隔の下限は 0.667ms（約1,500匹/秒。ブースト×64＝PC 約576匹/秒より十分上。速さはいまの3割） */
 const boost = createBoost();
 let bfx = null; try { bfx = createBoostFx(fx); } catch (_) {}
 let liveMult = 1, boostDbgFps = null, boostTimers = [], bossAsked = false;
-const BOOST_MIN_INTERVAL_MS = 0.2;
+const BOOST_MIN_INTERVAL_MS = 0.667;
 let runTl = [], runTlN = 0; // 1秒ごとの注いだ数（0〜60秒の61点）。ランキング詳細のグラフ用
 function boostReset() { runTl = []; runTlN = 0; boost.reset(); liveMult = 1; for (const id of boostTimers) clearTimeout(id); boostTimers = []; if (bfx) bfx.reset(); }
 function onBoostEvent(ev) {
@@ -353,7 +353,7 @@ try { setDeviceName(detectDeviceSync()); } catch (_) {}
 detectDevice().then(setDeviceName);
 
 /* ---------- physics worker ---------- */
-const worker = new Worker(new URL('./physics-worker.js?v=20261209120332', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./physics-worker.js?v=20261209121048', import.meta.url), { type: 'module' });
 let physReady = false, physVersion = '';
 function postW(m, tr) { worker.postMessage(m, tr || []); }
 function releaseSnap(m) {
@@ -867,8 +867,8 @@ function show(id) { document.querySelectorAll('.screen').forEach((s) => s.classL
 let curMode = lsGet(K_MODE) || (isMobileLike() ? 'mobile' : 'pc');
 function rateRuleText(mode) {
   return mode === 'pc'
-    ? '20fpsを切らない範囲で、できるだけ速く注ぎます（最速：PC 約30匹/秒）'
-    : '20fpsを切らない範囲で、できるだけ速く注ぎます（最速：モバイル 約7.5匹/秒）';
+    ? '20fpsを切らない範囲で、できるだけ速く注ぎます（最速：PC 約9匹/秒）'
+    : '20fpsを切らない範囲で、できるだけ速く注ぎます（最速：モバイル 約2.25匹/秒）';
 }
 function applyPaceMode() { pace.setMode(curMode); }
 function refreshTitle() {

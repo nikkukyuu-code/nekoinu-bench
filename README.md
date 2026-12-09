@@ -1,6 +1,6 @@
 # 猫VS犬ベンチ β
 
-左の猫出しと右の犬出しから猫と犬を落とし、中央で戦わせる3Dベンチマークです。土台は [猫ベンチ](https://github.com/nikkukyuu-code/nekobin-bench) で、描画は three.js、泳ぎと戦闘は Web Worker です。注ぐ速さは画面がおよそ20fpsを切らないように変わります（出る量は以前の1割。PC版の最速は約30匹/秒、モバイル版は約7.5匹/秒。ブーストの倍率は×2〜×64のまま）。
+左の猫出しと右の犬出しから猫と犬を落とし、中央で戦わせる3Dベンチマークです。土台は [猫ベンチ](https://github.com/nikkukyuu-code/nekobin-bench) で、描画は three.js、泳ぎと戦闘は Web Worker です。注ぐ速さは画面がおよそ20fpsを切らないように変わります（出る量はいまの3割、元の3%。PC版の最速は約9匹/秒、モバイル版は約2.25匹/秒。ブーストの倍率は×2〜×64のまま）。
 
 遊び方: https://nikkukyuu-code.github.io/nekoinu-bench/game/  
 説明: https://nikkukyuu-code.github.io/nekoinu-bench/

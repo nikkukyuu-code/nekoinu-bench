@@ -5,7 +5,7 @@
 <!--nk-autoupdate--><script>
 /* 自動更新: 新しい版が公開されたら、安全なとき（タイトル画面など・試合中でない）だけ自動で読み込み直す。記録(localStorage)には触れない。 */
 (function () {
-  var PAGE_LABEL = '2026-12-09 12:03:32';
+  var PAGE_LABEL = '2026-12-09 12:10:48';
   var URL = '/nekoinu-bench/version.json', KEY = 'nkReloadFor:nekoinu-bench', EVERY = 60;
   function safe() { try { return !!(document.querySelector('#screen-title.active, #screen-ranking.active') && !(document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName))); } catch (e) { return false; } }
   var busy = false;
@@ -33,7 +33,7 @@
   <title>猫VS犬ベンチ β｜猫と犬の水中バトル</title>
   <meta name="description" content="猫と犬を注いで水中で戦わせる3Dベンチマーク。20fpsを守って注ぐ速さを競い、残り20秒で巨大ボスが出現します。" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%F0%9F%90%B1%3C/text%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="css/style.css?v=20261209120332" />
+  <link rel="stylesheet" href="css/style.css?v=20261209121048" />
 
 </head>
 <body>
@@ -48,7 +48,7 @@
       <p class="ver" id="ver"></p>
       </div>
       <p class="lead">左の猫出しと右の犬出しから注ぐ！ 中央で職業ごとに剣・魔法・矢・回復で戦います。決闘が始まると短く変身します。倒れた子は透けて水底に積もります。図鑑 <b id="dex-title">猫0/3000・犬0/3000</b></p>
-      <p class="fps-rule" id="fps-rule">20fpsを切らない範囲で、できるだけ速く注ぎます（最速：PC 約30匹/秒、モバイル 約7.5匹/秒）</p>
+      <p class="fps-rule" id="fps-rule">20fpsを切らない範囲で、できるだけ速く注ぎます（最速：PC 約9匹/秒、モバイル 約2.25匹/秒）</p>
       <p class="boost-rule" id="boost-rule">🔥 ブーストは残り30秒から（30fps以上で5秒ごとに倍）。残り20秒を切ると巨大ボス、猫王と犬王が出現！</p>
       <div class="modes">
         <button type="button" class="mode-card" id="card-pc"><span class="mc-ico">💻</span><b>PC版</b><small>猫と犬・ちいさい</small><span class="mc-best">ベスト <b id="best-pc">0匹</b></span><small class="rank-lock" id="lock-pc" hidden>ローカルベストのみ</small></button>
@@ -186,7 +186,7 @@
     </div>
   </div>
 
-  <script type="module" src="js/main.js?v=20261209120332"></script>
+  <script type="module" src="js/main.js?v=20261209121048"></script>
 
 <script>
 /* 共有ボタン: navigator.share → fallback copy + toast (X / LINE) */

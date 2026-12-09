@@ -1,7 +1,7 @@
 // 猫ベンチ — かわいい海底（パステルのサンゴ礁）。丸くてぷっくりしたサンゴ・イソギンチャク・貝・ヒトデ・ウニ・真珠入りの貝・宝箱・ねこのお皿など。
 // 魚は出さない（ねこだけ）。すべて手続きでつくった頂点カラーのジオメトリを「画質レベル」ごとに1つのメッシュへまとめる（描画は最大4回）。
 import * as THREE from './vendor/three.module.min.js';
-import { NOISE_GLSL, WATERFOG_GLSL, CAUSTIC_GLSL } from './waterlib.js?v=20261209120332';
+import { NOISE_GLSL, WATERFOG_GLSL, CAUSTIC_GLSL } from './waterlib.js?v=20261209121048';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const PAL = {
