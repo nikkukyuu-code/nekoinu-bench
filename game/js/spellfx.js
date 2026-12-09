@@ -79,6 +79,168 @@ void main(){
   if (a < 0.05) discard;
   gl_FragColor = vec4(col, a);
 }`;
+const ROCK_FRAG = `
+precision mediump float;
+varying vec3 vN; varying vec3 vP; uniform float uOp;
+void main(){
+  float n = sin(vP.x * 10.0) * sin(vP.y * 8.0 + 1.7) * sin(vP.z * 9.0 + 0.4);
+  float crack = smoothstep(0.55, 0.86, abs(n));
+  vec3 rock = vec3(0.10, 0.045, 0.03);
+  vec3 magma = vec3(1.0, 0.32, 0.02);
+  vec3 col = mix(rock, magma, crack);
+  float rim = pow(1.0 - abs(dot(normalize(vN), vec3(0.0, 0.15, 1.0))), 1.6);
+  col += vec3(1.0, 0.28, 0.02) * rim * 0.45;
+  gl_FragColor = vec4(col, uOp);
+}`;
+const HALO_FRAG = `
+precision mediump float;
+varying vec3 vP; uniform float uOp;
+void main(){
+  float r = length(vP);
+  float a = smoothstep(1.05, 0.15, r) * 0.55 * uOp;
+  if (a < 0.04) discard;
+  gl_FragColor = vec4(vec3(1.0, 0.32, 0.04), a);
+}`;
+const TRAIL_VERT = `
+precision mediump float;
+varying vec2 vUv;
+void main(){
+  vUv = uv;
+  vec3 p = position;
+  p.x *= mix(0.22, 1.0, uv.y);
+  #ifdef USE_INSTANCING
+    mat4 im = instanceMatrix;
+  #else
+    mat4 im = mat4(1.0);
+  #endif
+  gl_Position = projectionMatrix * modelViewMatrix * im * vec4(p, 1.0);
+}`;
+const TRAIL_FRAG = `
+precision mediump float;
+varying vec2 vUv; uniform float uOp; uniform float uTime;
+void main(){
+  float along = 1.0 - vUv.y;
+  float n = 0.5 + 0.5 * sin(vUv.y * 28.0 - uTime * 16.0 + vUv.x * 8.0);
+  vec3 gold = vec3(1.0, 0.68, 0.08);
+  vec3 orange = vec3(1.0, 0.28, 0.02);
+  vec3 crimson = vec3(0.62, 0.04, 0.02);
+  vec3 smoke = vec3(0.10, 0.02, 0.02);
+  vec3 col = mix(gold, orange, smoothstep(0.0, 0.35, along));
+  col = mix(col, crimson, smoothstep(0.35, 0.7, along));
+  col = mix(col, smoke, smoothstep(0.7, 1.0, along));
+  float edge = smoothstep(0.5, 0.02, abs(vUv.x - 0.5));
+  float a = edge * (1.0 - along * 0.85) * (0.65 + 0.35 * n) * uOp;
+  if (a < 0.04) discard;
+  gl_FragColor = vec4(col, a);
+}`;
+const BOLT_FRAG = `
+precision mediump float;
+varying vec2 vUv; uniform float uSeed; uniform float uTime; uniform float uOp;
+float h(float n){ return fract(sin(n) * 43758.5453); }
+void main(){
+  float y = vUv.y;
+  float x = (vUv.x - 0.5) * 2.0;
+  float jag = (h(floor(y * 16.0) + uSeed) - 0.5) * 0.85;
+  jag += (h(floor(y * 37.0) + uSeed * 2.3) - 0.5) * 0.32;
+  float d = abs(x - jag);
+  float branch = 0.0;
+  float cell = floor(y * 5.0 + uSeed);
+  float gate = h(cell + uSeed);
+  if (gate > 0.62) {
+    float by = fract(y * 5.0 + uSeed);
+    float dir = h(cell + 4.0) > 0.5 ? 1.0 : -1.0;
+    float bd = abs(x - jag - dir * by * 0.9);
+    branch = smoothstep(0.12, 0.0, bd) * smoothstep(0.0, 0.15, by);
+  }
+  float core = smoothstep(0.055, 0.0, d);
+  float glow = smoothstep(0.28, 0.0, d);
+  vec3 col = vec3(0.42, 0.12, 0.95) * glow + vec3(0.45, 0.92, 1.0) * core;
+  col += vec3(0.75, 0.25, 1.0) * branch;
+  float a = max(glow * 0.5, max(core, branch * 0.75)) * uOp;
+  a *= 0.75 + 0.25 * step(0.5, fract(uTime * 24.0 + y * 6.0));
+  if (a < 0.04) discard;
+  gl_FragColor = vec4(col, a);
+}`;
+const BREATH_VERT = `
+precision mediump float;
+varying vec2 vUv; uniform float uTime; uniform float uLen;
+void main(){
+  vUv = uv;
+  float h = uv.x;
+  float w = uv.y - 0.5;
+  float wave = sin(h * 8.0 + uTime * 5.5) * 0.42 + sin(h * 15.0 - uTime * 3.4) * 0.16;
+  float head = smoothstep(0.18, 0.0, h);
+  float width = mix(0.7, 2.4, h) * (1.0 + head * 1.1);
+  vec3 p;
+  p.x = (h - 0.15) * uLen;
+  p.y = w * width + wave * (1.0 - head);
+  p.z = sin(h * 6.0 + uTime * 2.6) * 0.45;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+}`;
+const BREATH_FRAG = `
+precision mediump float;
+varying vec2 vUv; uniform float uTime; uniform float uOp;
+void main(){
+  float n = sin(vUv.x * 34.0 + uTime * 11.0) * sin(vUv.y * 16.0 - uTime * 7.0);
+  float d = abs(vUv.y - 0.5) + n * 0.06;
+  float edge = smoothstep(0.52, 0.08, d);
+  float core = smoothstep(0.16, 0.0, abs(vUv.y - 0.5));
+  vec3 hot = vec3(1.0, 0.62, 0.08);
+  vec3 mid = vec3(1.0, 0.18, 0.02);
+  vec3 deep = vec3(0.42, 0.02, 0.04);
+  vec3 col = mix(deep, mid, edge);
+  col = mix(col, hot, core);
+  float head = smoothstep(0.16, 0.0, vUv.x);
+  col = mix(col, vec3(1.0, 0.42, 0.05), head * 0.65);
+  float a = edge * uOp * (0.82 + 0.18 * core);
+  a *= smoothstep(0.0, 0.04, vUv.x);
+  if (a < 0.04) discard;
+  gl_FragColor = vec4(col, a);
+}`;
+const ARC_FRAG = `
+precision mediump float;
+varying vec2 vUv; uniform float uTime; uniform float uOp;
+void main(){
+  float bow = sin(vUv.x * 3.1416);
+  float d = abs(vUv.y - 0.5) / max(0.25, bow);
+  float n = 0.5 + 0.5 * sin(vUv.x * 40.0 + uTime * 10.0);
+  float core = smoothstep(0.38, 0.0, d);
+  float edge = smoothstep(1.05, 0.02, d);
+  vec3 col = mix(vec3(0.55, 0.04, 0.02), vec3(1.0, 0.55, 0.08), core);
+  col += vec3(1.0, 0.28, 0.02) * edge * 0.35;
+  float a = edge * bow * (0.55 + 0.45 * n) * uOp;
+  if (a < 0.04) discard;
+  gl_FragColor = vec4(col, a);
+}`;
+const SPIRAL_FRAG = `
+precision mediump float;
+varying vec2 vUv; uniform float uTime; uniform float uOp;
+void main(){
+  vec2 p = vUv * 2.0 - 1.0;
+  float r = length(p);
+  float ang = atan(p.y, p.x);
+  float arm = 0.5 + 0.5 * sin(ang * 3.0 - r * 9.0 + uTime * 3.2);
+  float band = smoothstep(0.18, 0.55, arm) * smoothstep(1.05, 0.08, r);
+  float core = smoothstep(0.28, 0.0, r);
+  vec3 deep = vec3(0.02, 0.12, 0.32);
+  vec3 mid = vec3(0.05, 0.45, 0.85);
+  vec3 hot = vec3(0.35, 0.85, 1.0);
+  vec3 col = mix(deep, mid, band);
+  col = mix(col, hot, core * 0.7 + band * core);
+  float a = max(band * 0.85, core * 0.45) * uOp * smoothstep(1.05, 0.85, r);
+  if (a < 0.04) discard;
+  gl_FragColor = vec4(col, a);
+}`;
+const SOFT_RING_FRAG = `
+precision mediump float;
+varying vec2 vUv; uniform vec3 uCol; uniform float uOp;
+void main(){
+  float r = length(vUv * 2.0 - 1.0);
+  float ring = smoothstep(0.98, 0.72, r) * smoothstep(0.42, 0.62, r);
+  float a = ring * uOp;
+  if (a < 0.04) discard;
+  gl_FragColor = vec4(uCol, a);
+}`;
 
 function basic(hex, opacity) {
   return new THREE.MeshBasicMaterial({
@@ -170,8 +332,13 @@ export function createSpellFx(scene, camera) {
     bits.push({ m, life: 0, max: 0.4, vx: 0, vy: 1, vz: 0, spin: 0 });
   }
   const rings = [];
+  const ringGeo = new THREE.PlaneGeometry(1.4, 1.4);
   for (let i = 0; i < 8; i++) {
-    const m = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.82, 28), basic(0xff4a08));
+    const m = new THREE.Mesh(ringGeo, new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, depthTest: false, fog: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+      uniforms: { uCol: { value: new THREE.Color(0xff4a08) }, uOp: { value: 1 } },
+      vertexShader: GLYPH_VERT, fragmentShader: SOFT_RING_FRAG,
+    }));
     m.visible = false; m.frustumCulled = false; m.renderOrder = 12;
     m.rotation.x = -Math.PI / 2; scene.add(m);
     rings.push({ m, life: 0, max: 0.45, grow: 3 });
@@ -181,34 +348,74 @@ export function createSpellFx(scene, camera) {
   tint.visible = false; tint.frustumCulled = false; tint.renderOrder = 9;
   tint.rotation.x = -Math.PI / 2; scene.add(tint);
 
-  const meteors = new THREE.InstancedMesh(new THREE.ConeGeometry(0.48, 2.1, 6), basic(0xff4a08), 16);
-  meteors.count = 0; meteors.frustumCulled = false; meteors.renderOrder = 14; scene.add(meteors);
-  const trails = new THREE.InstancedMesh(new THREE.ConeGeometry(0.22, 1.5, 5), basic(0xc41010, 0.75), 16);
-  trails.count = 0; trails.frustumCulled = false; trails.renderOrder = 13; scene.add(trails);
+  const ROCK_VERT = `precision mediump float; varying vec3 vN; varying vec3 vP;
+void main(){
+  #ifdef USE_INSTANCING
+    mat4 im = instanceMatrix;
+  #else
+    mat4 im = mat4(1.0);
+  #endif
+  vP = position;
+  vN = normalize(mat3(modelViewMatrix * im) * normal);
+  gl_Position = projectionMatrix * modelViewMatrix * im * vec4(position, 1.0);
+}`;
+  const HALO_VERT = `precision mediump float; varying vec3 vP;
+void main(){
+  #ifdef USE_INSTANCING
+    mat4 im = instanceMatrix;
+  #else
+    mat4 im = mat4(1.0);
+  #endif
+  vP = position;
+  gl_Position = projectionMatrix * modelViewMatrix * im * vec4(position, 1.0);
+}`;
+  const meteors = new THREE.InstancedMesh(new THREE.SphereGeometry(0.42, 12, 10), new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, depthTest: false, fog: false, side: THREE.FrontSide,
+    uniforms: { uOp: { value: 1 } }, vertexShader: ROCK_VERT, fragmentShader: ROCK_FRAG,
+  }), 14);
+  meteors.count = 0; meteors.frustumCulled = false; meteors.renderOrder = 15; scene.add(meteors);
+  const halos = new THREE.InstancedMesh(new THREE.SphereGeometry(0.78, 10, 8), new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, depthTest: false, fog: false, blending: THREE.AdditiveBlending, side: THREE.BackSide,
+    uniforms: { uOp: { value: 1 } }, vertexShader: HALO_VERT, fragmentShader: HALO_FRAG,
+  }), 14);
+  halos.count = 0; halos.frustumCulled = false; halos.renderOrder = 14; scene.add(halos);
+  const trails = new THREE.InstancedMesh(new THREE.PlaneGeometry(1.15, 2.4), new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, depthTest: false, fog: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    uniforms: { uOp: { value: 1 }, uTime: { value: 0 } }, vertexShader: TRAIL_VERT, fragmentShader: TRAIL_FRAG,
+  }), 14);
+  trails.count = 0; trails.frustumCulled = false; trails.renderOrder = 14; scene.add(trails);
 
-  function beamMat(a, b) {
+  const craters = [];
+  for (let i = 0; i < 8; i++) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.8), new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, depthTest: false, fog: false, side: THREE.DoubleSide,
+      uniforms: { uOp: { value: 1 } }, vertexShader: GLYPH_VERT, fragmentShader: SCORCH_FRAG,
+    }));
+    m.rotation.x = -Math.PI / 2; m.visible = false; m.frustumCulled = false; m.renderOrder = 11; scene.add(m);
+    craters.push({ m, life: 0 });
+  }
+
+  function flowMat(vert, frag, extra) {
     return new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, depthTest: false, fog: false, side: THREE.DoubleSide,
-      uniforms: { uA: { value: new THREE.Color(a) }, uB: { value: new THREE.Color(b) }, uTime: { value: 0 }, uOp: { value: 1 } },
-      vertexShader: GLYPH_VERT, fragmentShader: BEAM_FRAG,
+      blending: extra && extra.add ? THREE.AdditiveBlending : THREE.NormalBlending,
+      uniforms: extra && extra.u ? extra.u : { uTime: { value: 0 }, uOp: { value: 1 }, uLen: { value: 7 }, uSeed: { value: 1 } },
+      vertexShader: vert, fragmentShader: frag,
     });
   }
-  const beams = [];
-  for (let i = 0; i < 4; i++) {
-    const wide = i % 2 === 0;
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(1, wide ? 2.4 : 0.85), beamMat(wide ? 0xffe070 : 0xfff0a0, wide ? 0x8a1408 : 0xff4a10));
-    m.visible = false; m.frustumCulled = false; m.renderOrder = 14; scene.add(m);
-    beams.push(m);
-  }
+  const breath = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 18, 8), flowMat(BREATH_VERT, BREATH_FRAG));
+  breath.visible = false; breath.frustumCulled = false; breath.renderOrder = 14; scene.add(breath);
+  const arc = new THREE.Mesh(new THREE.PlaneGeometry(6.2, 2.4), flowMat(GLYPH_VERT, ARC_FRAG, { add: true, u: { uTime: { value: 0 }, uOp: { value: 1 } } }));
+  arc.visible = false; arc.frustumCulled = false; arc.renderOrder = 14; scene.add(arc);
   const whirls = [];
-  for (let i = 0; i < 5; i++) {
-    const m = new THREE.Mesh(new THREE.TorusGeometry(1.15 + i * 0.55, 0.11, 8, 28), basic(i % 2 ? 0x1aa8d4 : 0x0a4a78));
-    m.visible = false; m.frustumCulled = false; m.renderOrder = 13; scene.add(m);
+  for (let i = 0; i < 4; i++) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(3.4 + i * 0.8, 3.4 + i * 0.8), flowMat(GLYPH_VERT, SPIRAL_FRAG, { add: true, u: { uTime: { value: 0 }, uOp: { value: 1 } } }));
+    m.rotation.x = -Math.PI / 2; m.visible = false; m.frustumCulled = false; m.renderOrder = 13; scene.add(m);
     whirls.push(m);
   }
   const bolts = [];
-  for (let i = 0; i < 8; i++) {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(i % 2 ? 0.28 : 0.7, 9.2), basic(i % 2 ? 0x7af0ff : 0xb44bff, 0.92));
+  for (let i = 0; i < 6; i++) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 8.6), flowMat(GLYPH_VERT, BOLT_FRAG, { add: true, u: { uTime: { value: 0 }, uOp: { value: 1 }, uSeed: { value: i + 1 } } }));
     m.visible = false; m.frustumCulled = false; m.renderOrder = 14; scene.add(m);
     bolts.push(m);
   }
@@ -251,8 +458,9 @@ export function createSpellFx(scene, camera) {
   function impact(x, y, z, kind, boss) {
     const r = alloc(rings);
     r.life = boss ? 0.7 : 0.45; r.max = r.life; r.grow = boss ? 6.5 : 2.2;
-    r.m.visible = true; r.m.position.set(x, Math.max(FLOOR, y), z); r.m.scale.setScalar(boss ? 1.4 : 0.55);
-    r.m.material.color.setHex(hexOf(kind)); r.m.material.opacity = 0.95;
+    r.m.visible = true; r.m.position.set(x, Math.max(FLOOR, y), z); r.m.scale.setScalar(boss ? 1.6 : 0.7);
+    r.m.material.uniforms.uCol.value.setHex(hexOf(kind));
+    r.m.material.uniforms.uOp.value = 0.95;
     const n = boss ? [4, 6, 8, 10][q] : [2, 3, 4, 5][q];
     const alt = kind === 3 ? 0xffc020 : kind === 5 ? 0x7af0ff : kind === 4 ? 0xd8f4ff : hexOf(kind);
     for (let i = 0; i < n; i++) {
@@ -328,10 +536,11 @@ export function createSpellFx(scene, camera) {
       for (const b of bits) { b.life = 0; b.m.visible = false; }
       for (const r of rings) { r.life = 0; r.m.visible = false; }
       for (const u of ults) u.life = 0;
-      for (const m of beams) m.visible = false;
+      breath.visible = false; arc.visible = false;
       for (const m of whirls) m.visible = false;
       for (const m of bolts) m.visible = false;
-      tint.visible = false; embers.count = 0; meteors.count = 0; trails.count = 0;
+      for (const c of craters) { c.life = 0; c.m.visible = false; }
+      tint.visible = false; embers.count = 0; meteors.count = 0; halos.count = 0; trails.count = 0;
     },
     push(type, x, y, z, x2, y2, z2) {
       if (type === 25) glyphAt(x, Math.max(FLOOR + 0.2, y), z, x2, Math.max(1.15, y2 || 1), 0.8);
@@ -430,16 +639,21 @@ export function createSpellFx(scene, camera) {
         if (!hold) r.life -= dt;
         const u = 1 - Math.max(0, r.life / r.max);
         r.m.scale.setScalar(0.6 + u * r.grow);
-        r.m.material.opacity = Math.max(0, r.life / r.max);
+        r.m.material.uniforms.uOp.value = Math.max(0, r.life / r.max);
         if (r.life <= 0) r.m.visible = false;
       }
 
       let mCount = 0;
-      const mN = [6, 8, 12, 14][q];
       let anyUlt = false;
-      for (const m of beams) m.visible = false;
+      breath.visible = false; arc.visible = false;
       for (const m of whirls) m.visible = false;
       for (const m of bolts) m.visible = false;
+      for (const c of craters) {
+        if (c.life <= 0) continue;
+        if (!hold) c.life -= dt;
+        c.m.material.uniforms.uOp.value = Math.max(0, Math.min(1, c.life));
+        if (c.life <= 0) c.m.visible = false;
+      }
       for (const u of ults) {
         if (u.life <= 0) continue;
         anyUlt = true;
@@ -447,81 +661,91 @@ export function createSpellFx(scene, camera) {
         const age = u.age || 0;
         tint.position.set(u.phase === 1 ? u.tx : u.x, FLOOR + 0.08, u.phase === 1 ? u.tz : u.z);
         if (u.phase !== 1) continue;
-        const t = Math.min(1, age / 0.55);
-        const payload = age < 1.05 ? 1 : Math.max(0, 1 - (age - 1.05) / 0.4);
-        if (age >= 0.55 && !u.hit) {
-          u.hit = 1;
-          shake = Math.max(shake, 0.07);
-          ultFlash(u.kind);
-          impact(u.tx, FLOOR + 0.3, u.tz, ultElem(u.kind), 1);
-          impact(u.tx, 4.2, u.tz, ultElem(u.kind), 1);
-        }
-        const floorRing = whirls[0];
-        floorRing.visible = true;
-        floorRing.material.color.setHex(ULT_TINT[u.kind] || 0xff4a08);
-        floorRing.position.set(u.tx, FLOOR + 0.12, u.tz);
-        floorRing.rotation.set(Math.PI / 2, 0, time * 0.6);
-        floorRing.scale.setScalar(2.8);
-        floorRing.material.opacity = 0.95;
+        const t = Math.min(1, age / 0.7);
+        const payload = age < 1.15 ? 1 : Math.max(0, 1 - (age - 1.15) / 0.35);
+        if (!u.land) u.land = new Uint8Array(14);
         if (u.kind === 1) {
-          for (let i = 0; i < mN && mCount < 16; i++, mCount++) {
-            const a = i * 0.85;
-            const fall = (i / mN * 0.82 + t * 0.55) % 1;
-            const px = u.tx + Math.cos(a) * (0.7 + (i % 4) * 0.85);
-            const pz = u.tz + Math.sin(a) * (0.55 + (i % 3) * 0.7);
-            const py = 9.4 - fall * 8.4;
+          const nShow = [5, 7, 10, 12][q];
+          for (let i = 0; i < nShow; i++) {
+            const i01 = i / Math.max(1, nShow - 1);
+            const px = u.tx + (i01 - 0.5) * 4.4;
+            const pz = u.tz + (0.5 - i01) * 3.4;
+            const fall = (i01 * 0.78 + t * 0.55) % 1;
+            const py = FLOOR + 0.7 + (1 - fall) * 7.2;
             dummy.position.set(px, py, pz);
-            dummy.scale.setScalar(1.35);
-            dummy.rotation.set(Math.PI, a, 0);
+            dummy.rotation.set(time * 0.4 + i, fall, 0);
+            dummy.scale.setScalar(1);
             dummy.updateMatrix();
-            meteors.setMatrixAt(mCount, dummy.matrix);
-            dummy.position.set(px, py + 1.15, pz);
-            dummy.scale.setScalar(0.85);
+            meteors.setMatrixAt(i, dummy.matrix);
+            dummy.scale.setScalar(1.25);
             dummy.updateMatrix();
-            trails.setMatrixAt(mCount, dummy.matrix);
-          }
-        } else if (u.kind === 2 || u.kind === 4) {
-          const ang = -0.35 + t * 0.7;
-          const len = 6.4;
-          const dir = u.kind === 4 ? -1 : 1;
-          for (let k = 0; k < 2; k++) {
-            const bm = beams[(u.kind === 4 ? 2 : 0) + k];
-            bm.visible = true;
-            bm.position.set(u.tx + Math.cos(ang) * dir * len * 0.15, 6.4, u.tz);
-            bm.scale.set(len, 1.8, 1);
-            bm.rotation.set(0.15, ang + (k ? 0.08 : 0), u.kind === 4 ? 0.15 : 0);
-            bm.material.uniforms.uTime.value = time;
-            bm.material.uniforms.uOp.value = payload;
-            if (u.kind === 4) {
-              bm.material.uniforms.uA.value.setHex(k ? 0xfff0a0 : 0xffc040);
-              bm.material.uniforms.uB.value.setHex(k ? 0xff4a10 : 0x0a4060);
-            } else {
-              bm.material.uniforms.uA.value.setHex(k ? 0xfff2b0 : 0xffd060);
-              bm.material.uniforms.uB.value.setHex(0x8a1208);
+            halos.setMatrixAt(i, dummy.matrix);
+            dummy.position.set(px, py + 1.45, pz);
+            dummy.rotation.set(0, 0, 0);
+            dummy.scale.set(1, 1, 1);
+            dummy.updateMatrix();
+            trails.setMatrixAt(i, dummy.matrix);
+            if (fall > 0.9 && !u.land[i]) {
+              u.land[i] = 1;
+              impact(px, FLOOR + 0.15, pz, 3, 1);
+              const c = alloc(craters);
+              c.life = 1.15; c.m.visible = true; c.m.position.set(px, FLOOR + 0.02, pz);
+              c.m.material.uniforms.uOp.value = 1;
             }
+            if (fall < 0.18) u.land[i] = 0;
           }
+          mCount = nShow;
+          meteors.material.uniforms.uOp.value = payload;
+          halos.material.uniforms.uOp.value = payload * 0.85;
+          trails.material.uniforms.uTime.value = time;
+          trails.material.uniforms.uOp.value = payload;
+        } else if (u.kind === 4) {
+          const sweep = -1.15 + t * 2.1;
+          breath.visible = true;
+          breath.position.set(u.tx + Math.sin(sweep) * 0.4, 5.1, u.tz + 0.4);
+          breath.rotation.set(0.2, sweep * 0.35, 0);
+          breath.scale.set(1.15, 1.7, 1);
+          breath.material.uniforms.uTime.value = time;
+          breath.material.uniforms.uOp.value = payload;
+          breath.material.uniforms.uLen.value = 7.4;
+        } else if (u.kind === 2) {
+          arc.visible = true;
+          arc.position.set(u.tx, 3.6, u.tz);
+          arc.rotation.set(0.85, 0.2 + t * 0.5, 0);
+          arc.scale.set(1.6, 2.2, 1);
+          arc.material.uniforms.uTime.value = time;
+          arc.material.uniforms.uOp.value = payload;
         } else if (u.kind === 5) {
-          whirls.forEach((m, i) => {
-            m.visible = true;
-            m.position.set(u.tx, FLOOR + 0.2 + i * 1.15, u.tz);
-            m.rotation.set(Math.PI / 2 + i * 0.18, time * (i % 2 ? 1.4 : -1.8), 0);
-            m.scale.setScalar(0.85 + t * 0.55);
-            m.material.opacity = payload * 0.95;
-          });
+          const n = [2, 3, 3, 4][q];
+          for (let i = 0; i < whirls.length; i++) {
+            const m = whirls[i];
+            m.visible = i < n;
+            if (!m.visible) continue;
+            m.position.set(u.tx, FLOOR + 0.35 + i * 0.12, u.tz);
+            m.rotation.z = time * (i % 2 ? 0.9 : -1.25);
+            m.material.uniforms.uTime.value = time + i * 0.6;
+            m.scale.setScalar(2.5 - i * 0.28);
+            m.material.uniforms.uOp.value = payload * (0.85 + i * 0.04);
+          }
         } else if (u.kind === 6) {
-          const n = [4, 5, 6, 8][q];
-          for (let i = 0; i < n; i++) {
+          if (!u.boltAt || time - u.boltAt > 0.07) {
+            u.boltAt = time;
+            for (const m of bolts) m.material.uniforms.uSeed.value = Math.random() * 90 + 1;
+          }
+          const n = [3, 4, 5, 6][q];
+          for (let i = 0; i < bolts.length; i++) {
             const m = bolts[i];
-            m.visible = true;
-            const flick = 0.55 + 0.45 * Math.abs(Math.sin(time * 28 + i * 1.7));
-            m.position.set(u.tx + (i - n * 0.5) * 0.85, 5.0, u.tz + (i % 2 ? 0.7 : -0.5));
-            m.material.opacity = payload * flick;
-            m.scale.set(1, 1, 1);
+            m.visible = i < n;
+            if (!m.visible) continue;
+            m.position.set(u.tx + (i - n * 0.5) * 1.05, 4.7, u.tz + (i % 2 ? 0.65 : -0.45));
+            m.material.uniforms.uTime.value = time;
+            m.material.uniforms.uOp.value = payload * (0.7 + 0.3 * Math.abs(Math.sin(time * 34 + i)));
           }
         }
       }
-      meteors.count = trails.count = mCount;
+      meteors.count = halos.count = trails.count = mCount;
       meteors.instanceMatrix.needsUpdate = mCount > 0;
+      halos.instanceMatrix.needsUpdate = mCount > 0;
       trails.instanceMatrix.needsUpdate = mCount > 0;
       if (!anyUlt) tint.visible = false;
       else tint.visible = true;
