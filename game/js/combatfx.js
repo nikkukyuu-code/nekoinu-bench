@@ -1,7 +1,7 @@
 // 猫VS犬ベンチ — 戦闘の見た目。斬撃・弾・火花・回復・体力バーは使い回し、同時に出す数を上限する。
 import * as THREE from './vendor/three.module.min.js';
-import { skillName } from './skills.js?v=20261209153624';
-import { createSpellFx, ELEM_CSS } from './spellfx.js?v=20261209153624';
+import { skillName } from './skills.js?v=20261209154622';
+import { createSpellFx, ELEM_CSS } from './spellfx.js?v=20261209154622';
 
 const BAR_MAX = 28;
 
