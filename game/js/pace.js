@@ -1,11 +1,11 @@
 // 猫ベンチ — 注ぐ速さのコントローラ。描画FPS（約0.5秒でならした値）で、出す速さ（匹/秒）だけを決める。
-// 最速はモードによる。PC版 約300匹/秒（約3ミリ秒に1匹）、モバイル版 約75匹/秒（約13ミリ秒に1匹）。
+// 最速はモードによる。出る量は以前の1割。PC版 約30匹/秒（約33ミリ秒に1匹）、モバイル版 約7.5匹/秒（約133ミリ秒に1匹）。
 // 20fpsを切る直前（目安 24〜26fps）までは最速のまま。切らないよう先にゆるめる。
 // 一度出たねこは計測が終わるまで消さない（画面上の上限や再利用はしない）。
 // 描画ループ自体は制限しない。長いフレームは測らない。
 export const PACE_TARGET = 26, PACE_HEADROOM = 24, PACE_FLOOR = 20;
 export const RATE_MIN = 0.25;
-export const RATE_MAX_MOBILE = 75, RATE_MAX_PC = 300;
+export const RATE_MAX_MOBILE = 7.5, RATE_MAX_PC = 30;
 export const rateMaxOf = (mode) => (mode === 'pc' ? RATE_MAX_PC : RATE_MAX_MOBILE);
 export const GRACE_SEC = 0.25;
 export const FRAME_IGNORE = 0.2;
