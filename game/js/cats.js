@@ -1,9 +1,9 @@
 // 猫ベンチ — 1000 kinds of cats, 48 facial expressions, 30 land + 18 swim motions, 30 cute static poses (vertex shader).
 // Everything is drawn by ONE InstancedMesh + ONE ShaderMaterial so thousands of cats stay cheap.
 import * as THREE from './vendor/three.module.min.js';
-import { NOISE_GLSL, WATERFOG_GLSL, CAUSTIC_GLSL } from './waterlib.js?v=20261209121048';
-import { COAT_GLSL } from './coat.js?v=20261209121048';
-import { designs, DESIGN_N } from './designs.js?v=20261209121048';
+import { NOISE_GLSL, WATERFOG_GLSL, CAUSTIC_GLSL } from './waterlib.js?v=20261209122346';
+import { COAT_GLSL } from './coat.js?v=20261209122346';
+import { designs, DESIGN_N } from './designs.js?v=20261209122346';
 
 export const COLORS = [
   ['しろ', 0xf6f1ea], ['くろ', 0x2b2627], ['ちゃトラ', 0xe8963f], ['はいいろ', 0x9a9a9e], ['クリーム', 0xf2d6a2],
@@ -257,6 +257,13 @@ export function makeCatGeometry(lod = 'hi') {
   for (const s of [-1, 1]) add(new THREE.SphereGeometry(0.13, B.accW, B.accH), 8, (g) => g.scale(1.2, 0.75, 0.5).translate(s * 0.14 + 0.32, 0.68, 0.2));
   add(new THREE.ConeGeometry(0.28, 0.55, B.hat, hi ? 4 : 1), 9, (g) => g.rotateZ(0.2).translate(-0.06, 0.98, 0.02));
   add(new THREE.CylinderGeometry(0.27, 0.22, 0.2, B.crown, 1, true), 10, (g) => g.translate(0, 0.84, 0.02));
+  // 戦闘服。ヘルメット・胸当て・肩・マント。職業ごとにシェーダーで形を変える。
+  const seg = hi ? 8 : 5;
+  add(new THREE.SphereGeometry(0.34, seg, hi ? 6 : 4), 11);
+  add(new THREE.BoxGeometry(0.9, 0.62, 0.34), 12);
+  add(new THREE.SphereGeometry(0.22, seg, hi ? 5 : 4), 13);
+  add(new THREE.SphereGeometry(0.22, seg, hi ? 5 : 4), 14);
+  add(new THREE.PlaneGeometry(1.15, 1.35), 15, (g) => g.translate(0, 0, 0));
   const geo = merge(L);
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1.35);
   return geo;
@@ -314,9 +321,43 @@ void main(){
     if (jobf > 3.5 && jobf < 4.5) hide = 0.0;
     if (jobf > 5.5 && jobf < 6.5) { hide = 0.0; p.y += 0.34; p.xz *= 1.5; }
   }
+  if (part > 10.5) {
+    hide = 0.0;
+    float bulk = (form > 0.5 ? 1.45 : 1.15) * (boss > 0.5 ? 1.35 : 1.0);
+    float robe = step(0.5, 1.0 - step(0.5, jobf) * step(jobf, 1.5)) * step(jobf, 0.5);
+    robe = max(robe, step(1.5, jobf) * step(jobf, 2.5));
+    robe = max(robe, step(5.5, jobf) * step(jobf, 6.5));
+    robe = max(robe, step(8.5, jobf));
+    float plate = max(step(0.5, jobf) * step(jobf, 1.5), step(3.5, jobf) * step(jobf, 4.5));
+    plate = max(plate, step(7.5, jobf) * step(jobf, 8.5));
+    float hood = max(step(2.5, jobf) * step(jobf, 3.5), max(step(4.5, jobf) * step(jobf, 5.5), step(6.5, jobf) * step(jobf, 7.5)));
+    if (part < 11.5) {
+      p = vec3(0.0, 0.78, 0.06) + p * vec3(0.62, 0.42, 0.55) * bulk;
+      if (jobf < 0.5) p = vec3(0.0, 1.05, 0.0) + (p - vec3(0.0, 0.78, 0.06)) * vec3(0.72, 1.85, 0.72);
+      if (hood > 0.5) p = vec3(0.0, 0.64, 0.02) + (p - vec3(0.0, 0.78, 0.06)) * vec3(1.35, 0.82, 1.2);
+      if (plate > 0.5) p.y += 0.06 * bulk;
+      if (boss > 0.5) p.y += 0.12;
+    } else if (part < 12.5) {
+      if (robe > 0.5) p = vec3(0.0, -0.32, 0.1) + p * vec3(0.95, 0.85, 0.42) * bulk;
+      else p = vec3(0.0, -0.12, 0.22) + p * vec3(0.78, 0.48, 0.55) * bulk;
+      if (plate > 0.5) { vec3 c = vec3(0.0, -0.12, 0.22); p = c + (p - c) * vec3(1.18, 1.08, 1.35); }
+    } else if (part < 13.5) {
+      vec3 c = vec3(-0.52, 0.16, 0.06);
+      p = c + p * (0.42 + plate * 0.28) * bulk;
+      if (robe > 0.5) p = c + (p - c) * 0.45;
+    } else if (part < 14.5) {
+      vec3 c = vec3(0.52, 0.16, 0.06);
+      p = c + p * (0.42 + plate * 0.28) * bulk;
+      if (robe > 0.5) p = c + (p - c) * 0.45;
+    } else {
+      p = vec3(0.0, -0.12, -0.48) + vec3(p.x * 0.95, p.y * 1.05, p.z * 0.12) * bulk;
+      if (robe > 0.5) { p.y -= 0.22; p.x *= 1.2; p.z += 0.12; }
+      if (hood > 0.5) { p.y += 0.28; p *= vec3(0.62, 0.5, 1.0); }
+    }
+  }
   if (form > 0.5) {
     p *= boss > 0.5 ? 1.1 : 1.16;
-    if (part > 8.5) p *= 1.28;
+    if (part > 8.5 && part < 10.5) p *= 1.28;
     if (part < 0.5) {
       if (jobf < 0.5 || (jobf > 1.5 && jobf < 2.5) || (jobf > 5.5 && jobf < 6.5)) { p.y += 0.06; p.xz *= 1.08; }
       else if (jobf > 0.5 && jobf < 1.5) p.z += 0.05;
@@ -615,6 +656,51 @@ void main(){
     else if (fm == 28 && front) { p.y += 0.35; p.z += 0.2; p.x *= 0.7; }
     else if (fm == 29) { p.y *= 0.9; p.xz *= 1.08; if (paws) p.y -= 0.04; }
   }
+  if (ko < 0.5) {
+    bool weapon = part > 8.5 && part < 9.5;
+    bool shield = part > 9.5 && part < 10.5;
+    if (part > 3.5 && part < 4.5 && p.z > 0.02) {
+      float s = p.x < 0.0 ? -1.0 : 1.0;
+      p = vec3(s * 0.58, 0.02, 0.28) + (p - vec3(s * 0.28, -0.8, 0.34)) * vec3(0.55, 1.15, 0.55);
+    }
+    if (!weapon && !shield) {
+      vec3 piv = vec3(0.0, -0.22, 0.02);
+      p -= piv; n.yz = rot(-1.15) * n.yz; p.yz = rot(-1.15) * p.yz;
+      p += vec3(0.0, 0.82, 0.02);
+      p.y = (p.y - 0.45) * 1.42 + 0.45;
+      p.xz *= 0.72;
+      float step = sin(uTime * 5.5 + aShape.w * 6.2831 + (p.x > 0.0 ? 0.0 : 3.1416));
+      if (part > 3.5 && part < 4.5 && p.y < 0.35) p.y += max(0.0, step) * 0.06;
+      p.y += abs(sin(uTime * 5.5 + aShape.w * 4.0)) * 0.025;
+    } else if (weapon) {
+      hide = 0.0;
+      vec3 w = position;
+      if (jobf < 0.5 || (jobf > 5.5 && jobf < 6.5) || (jobf > 1.5 && jobf < 2.5)) w = vec3(w.x * 0.14, (w.y - 0.15) * 1.85, w.z * 0.14);
+      else if (jobf > 4.5 && jobf < 5.5) w = vec3(sin((w.y - 0.2) * 7.0) * 0.22, (w.y - 0.15) * 1.25, w.z * 0.06);
+      else if ((jobf > 2.5 && jobf < 3.5) || (jobf > 6.5 && jobf < 7.5)) w = vec3(w.x * 0.16, (w.y - 0.15) * 0.72, w.z * 0.08);
+      else if (jobf > 7.5 && jobf < 8.5) w = vec3(w.x * 0.1, (w.y - 0.15) * 2.25, w.z * 0.1);
+      else w = vec3(w.x * 0.2, (w.y - 0.15) * 1.4, w.z * 0.07);
+      float tt = uTime * 8.0 + fmotion;
+      float sw = atk > 0.5 ? sin(tt) : 0.22;
+      int fm = int(fmotion + 0.5);
+      if (atk > 0.5) {
+        if (fm - (fm / 6) * 6 == 0) w.xy = rot(sw * 1.5) * w.xy;
+        else if (fm - (fm / 6) * 6 == 1) w.z += sw * 0.6;
+        else if (fm - (fm / 6) * 6 == 2) w.xz = rot(tt * 1.1) * w.xz;
+        else if (fm - (fm / 6) * 6 == 3) { w.yz = rot(-1.15 + sw) * w.yz; w.y += 0.25; }
+        else if (fm - (fm / 6) * 6 == 4) w.y += abs(sw) * 0.5;
+        else w.xy = rot(-sw) * w.xy;
+        w *= 1.0 + float(fm / 6) * 0.06;
+      } else w.yz = rot(-0.4) * w.yz;
+      p = vec3(0.72, 0.55, 0.2) + w * (boss > 0.5 ? 2.1 : 1.75);
+      n = normalize(normal);
+    } else {
+      bool showS = (jobf > 0.5 && jobf < 1.5) || (jobf > 3.5 && jobf < 4.5);
+      hide = showS ? 0.0 : 1.0;
+      p = vec3(-0.58, 0.38, 0.2) + position * vec3(0.22, 0.9, 0.95);
+      if (atk > 0.5) p.z += sin(uTime * 8.0) * 0.06;
+    }
+  }
   if (ko > 0.5) {
     p.yz = rot(1.05) * p.yz;
     n.yz = rot(1.05) * n.yz;
@@ -667,6 +753,11 @@ void main(){
   if (part <= 4) {
     bool paw = part == 4, ear = part == 2;
     col = coatC;
+    {
+      float shade = clamp(dot(col, vec3(0.25, 0.55, 0.2)), 0.2, 1.0);
+      if (vSpecies > 0.5) col = vec3(0.055, 0.05, 0.055) * (0.7 + 0.7 * shade);
+      else col = vec3(0.74, 0.72, 0.68) * (0.86 + 0.18 * shade);
+    }
     if (ear) {
       float inner = smoothstep(0.18, 0.03, length(vec2(abs(p.x) - 0.36, p.y - 0.76))) * smoothstep(-0.02, 0.10, p.z);
       col = mix(col, pat >= 100 ? vC3 : vec3(1.0, 0.72, 0.78), inner * (pat >= 100 ? 0.8 : 0.9));
@@ -675,8 +766,29 @@ void main(){
       float pad = smoothstep(0.14, 0.02, length(vec2(p.x - sign(p.x) * 0.3, p.z))) * smoothstep(-0.78, -0.96, p.y);
       col = mix(col, pat >= 100 ? vC3 : vec3(1.0, 0.72, 0.78), pad * (pat >= 100 ? 0.7 : 0.55));
     }
-  } else if (part == 7 || part == 10) { col = vec3(1.0, 0.82, 0.25); }
-  else if (part == 9) { col = mix(accColor(vDes.w), W, step(0.5, fract(p.y * 7.0))); }
+  } else if (part >= 11) {
+    vec3 teamG = vSpecies > 0.5 ? vec3(0.16, 0.40, 0.92) : vec3(0.92, 0.38, 0.08);
+    vec3 metal = vec3(0.62, 0.64, 0.68);
+    vec3 leather = vec3(0.42, 0.26, 0.12);
+    float j = floor(vJob + 0.5);
+    float robe = (j < 0.5 || (j > 1.5 && j < 2.5) || (j > 5.5 && j < 6.5) || j > 8.5) ? 1.0 : 0.0;
+    float plate = ((j > 0.5 && j < 1.5) || (j > 3.5 && j < 4.5) || (j > 7.5 && j < 8.5)) ? 1.0 : 0.0;
+    col = mix(mix(leather, metal, plate), teamG, 0.42);
+    if (robe > 0.5) col = mix(teamG, vec3(0.93, 0.88, 0.72), j > 1.5 && j < 2.5 ? 0.28 : 0.08);
+    if (part == 15) col = teamG;
+    if (vBoss > 0.5) col = mix(col, teamG * 1.15, 0.22);
+  } else if (part == 7 || part == 10) { col = vec3(0.85, 0.62, 0.16); }
+  else if (part == 9) {
+    vec3 teamG = vSpecies > 0.5 ? vec3(0.2, 0.48, 0.95) : vec3(0.95, 0.4, 0.08);
+    float j = floor(vJob + 0.5);
+    float tip = smoothstep(0.62, 0.95, vUv.y);
+    vec3 wood = vec3(0.42, 0.24, 0.1);
+    vec3 steel = vec3(0.72, 0.75, 0.8);
+    if (j < 0.5 || (j > 5.5 && j < 6.5) || (j > 1.5 && j < 2.5)) col = mix(wood, mix(vec3(0.2, 0.85, 1.0), vec3(1.0, 0.55, 0.12), tip), tip);
+    else if (j > 4.5 && j < 5.5) col = mix(wood, teamG, 0.35);
+    else col = mix(steel, teamG, 0.4);
+    if (vBoss > 0.5) col = mix(col, teamG, 0.25);
+  }
   else { col = accColor(vDes.w); }
   vec3 n = normalize(vN); vec3 v = normalize(vView);
   vec3 nW = normalize(vNW);
@@ -697,9 +809,10 @@ void main(){
   float rim = pow(1.0 - max(dot(n, v), 0.0), 2.4);
   vec3 c = col * (skyL * (0.22 + 0.28 * hemi) + sunC * 0.72 * wrap) * ao;
   c += mix(vec3(1.0, 0.93, 0.84), skyL, 0.35) * rim * 0.3;
-  if (uQ > 1.5 && part <= 4) { // 毛なみのつや（ふちの白っぽい光）と耳の透け
+  if (uQ > 1.5 && part <= 4) { // 白猫はつやを抑え、黒犬はわずかに残す
     float sheen = pow(1.0 - max(dot(n, v), 0.0), 3.0);
-    c += mix(col, vec3(1.0), 0.4) * sheen * (0.10 + 0.22 * wrap) * ab;
+    float sheenAmt = vSpecies > 0.5 ? 0.16 : 0.04;
+    c += mix(col, vec3(0.9, 0.88, 0.84), sheenAmt) * sheen * (0.08 + 0.12 * wrap) * ab;
     if (part == 2) { float tr = pow(clamp(0.5 - 0.5 * ndl, 0.0, 1.0), 2.0); c += col * vec3(1.0, 0.50, 0.42) * tr * 0.30; }
   }
   if (uQ > 0.5 && inW) { // 水面から降ってくるゆれる光
@@ -707,7 +820,8 @@ void main(){
     c += col * sunC * cs * clamp(nW.y * 0.7 + 0.3, 0.0, 1.0) * smoothstep(0.0, 0.5, dep) * 1.1 * ao;
   }
   float spec = pow(max(dot(reflect(-L, n), v), 0.0), mix(20.0, 40.0, float(part >= 6))) * mix(0.11, 0.4, float(part >= 6));
-  if (uQ > 1.5 && part <= 4) spec += pow(max(dot(reflect(-L, n), v), 0.0), 90.0) * 0.12;
+  if (part <= 4) spec *= vSpecies > 0.5 ? 0.35 : 0.12;
+  if (uQ > 1.5 && part <= 4 && vSpecies > 0.5) spec += pow(max(dot(reflect(-L, n), v), 0.0), 90.0) * 0.05;
   if (vFace > 29.5) { c = mix(c, c * vec3(0.82, 0.95, 1.08), 0.28); spec += 0.08; }
   if (gMetal > 0.01 && part <= 4) { spec += pow(max(dot(reflect(-L, n), v), 0.0), 18.0) * 0.30 * gMetal; c = mix(c, c * vec3(0.90, 0.97, 1.08) + skyL * 0.07, 0.6 * gMetal); }
   gl_FragColor = vec4(c + sunC * spec + gEm * (part <= 4 ? 1.0 : 0.0), 1.0);
@@ -729,7 +843,8 @@ void main(){
     gl_FragColor.rgb += teamC * rimA * (vBoss > 0.5 ? 1.45 : 1.25);
     gl_FragColor.rgb += aura * rimA * (vBoss > 0.5 ? 0.35 : 0.16);
     if (vForm > 0.5) gl_FragColor.rgb += aura * (vBoss > 0.5 ? 0.42 : 0.22);
-    if (part >= 8) gl_FragColor.rgb = mix(gl_FragColor.rgb, aura, 0.72);
+    if (part >= 8 && part < 11) gl_FragColor.rgb = mix(gl_FragColor.rgb, aura, 0.4);
+    if (part >= 11) gl_FragColor.rgb = mix(gl_FragColor.rgb, aura, vBoss > 0.5 ? 0.28 : 0.14);
     if (vBuff > 0.5) gl_FragColor.rgb += vec3(1.0, 0.86, 0.3) * 0.38;
     if (vIce > 0.5) gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.65, 0.88, 1.0), 0.55);
     if (vFlash > 0.5) gl_FragColor.rgb = mix(gl_FragColor.rgb, teamC, 0.42);
