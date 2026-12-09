@@ -161,9 +161,10 @@ export function dogScale(id) {
   return dogInfo(dogKind(id)).scale;
 }
 
-/** 犬は犬種サイズ。猫はその半分。ボスは呼び出し側で別倍率。 */
+/** 固定カメラで輪郭が読める倍率。猫は犬のちょうど半分。ボスはこの値を使わず従来の巨大さ。 */
+const READ_SCALE = 2.2;
 export function fighterScale(id, isDog) {
-  const s = dogScale(id);
+  const s = dogScale(id) * READ_SCALE;
   return isDog ? s : s * 0.5;
 }
 
